@@ -50,7 +50,7 @@ export function InlineToolbar({
 
   const buttonClass = (active: boolean) =>
     cn(
-      "focus-visible:ring-light-inverse-primary inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors duration-100 ease-out focus-visible:ring-2 focus-visible:outline-none",
+      "inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors duration-100 ease-out focus-visible:ring-2 focus-visible:ring-light-inverse-primary focus-visible:outline-none",
       active
         ? "bg-light-primary text-light-on-primary"
         : "text-light-inverse-on-surface hover:bg-light-on-surface"
@@ -66,7 +66,7 @@ export function InlineToolbar({
           e.preventDefault()
         }
       }}
-      className="gap-gutter-xs px-gutter-sm py-gutter-xs bg-light-inverse-surface text-light-inverse-on-surface border-light-outline relative inline-flex items-center rounded-full border shadow-lg"
+      className="relative inline-flex items-center gap-gutter-xs rounded-full border border-light-outline bg-light-inverse-surface px-gutter-sm py-gutter-xs text-light-inverse-on-surface shadow-lg"
     >
       {/* Block Type Dropdown */}
       <div className="relative">
@@ -78,7 +78,7 @@ export function InlineToolbar({
           }}
           aria-haspopup="menu"
           aria-expanded={typeMenuOpen}
-          className="gap-gutter-xs px-gutter-sm hover:bg-light-on-surface inline-flex shrink-0 items-center rounded-full py-0.5 whitespace-nowrap transition-colors duration-100 ease-out"
+          className="inline-flex shrink-0 items-center gap-gutter-xs rounded-full px-gutter-sm py-0.5 whitespace-nowrap transition-colors duration-100 ease-out hover:bg-light-on-surface"
         >
           <span className="font-label text-label-sm font-bold">
             {typeLabel}
@@ -89,7 +89,7 @@ export function InlineToolbar({
         {typeMenuOpen && (
           <div
             role="menu"
-            className="bg-light-surface-container-lowest border-light-outline-variant text-light-on-surface absolute top-9 left-0 z-40 flex w-36 flex-col gap-0.5 rounded-md border p-1 shadow-lg"
+            className="absolute top-9 left-0 z-40 flex w-36 flex-col gap-0.5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-1 text-light-on-surface shadow-lg"
           >
             {(
               [
@@ -108,10 +108,10 @@ export function InlineToolbar({
                   setTypeMenuOpen(false)
                 }}
                 className={cn(
-                  "font-label text-label-sm w-full rounded-sm px-2.5 py-1.5 text-left transition-colors",
+                  "w-full rounded-sm px-2.5 py-1.5 text-left font-label text-label-sm transition-colors",
                   activeBlockType === opt.id
-                    ? "bg-light-surface-variant text-light-primary font-bold"
-                    : "hover:bg-light-surface-container-low text-light-on-surface"
+                    ? "bg-light-surface-variant font-bold text-light-primary"
+                    : "text-light-on-surface hover:bg-light-surface-container-low"
                 )}
               >
                 {opt.label}
@@ -121,7 +121,7 @@ export function InlineToolbar({
         )}
       </div>
 
-      <span className="bg-light-outline h-4 w-px" aria-hidden="true" />
+      <span className="h-4 w-px bg-light-outline" aria-hidden="true" />
 
       <button
         type="button"
@@ -160,7 +160,7 @@ export function InlineToolbar({
         <Strikethrough className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
 
-      <span className="bg-light-outline h-4 w-px" aria-hidden="true" />
+      <span className="h-4 w-px bg-light-outline" aria-hidden="true" />
 
       <button
         type="button"
@@ -196,7 +196,7 @@ export function InlineToolbar({
       {linkInputOpen && (
         <form
           onSubmit={handleLinkSubmit}
-          className="bg-light-surface-container-lowest border-light-outline-variant absolute top-10 right-0 z-40 flex items-center gap-1 rounded-md border p-1.5 shadow-lg"
+          className="absolute top-10 right-0 z-40 flex items-center gap-1 rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-1.5 shadow-lg"
         >
           <input
             type="text"
@@ -205,12 +205,12 @@ export function InlineToolbar({
             onChange={(e) => setLinkUrl(e.target.value)}
             placeholder="https://example.com"
             aria-label="Link URL"
-            className="border-light-outline-variant bg-light-surface text-light-on-surface font-code text-code-md focus:border-light-primary w-48 rounded-sm border px-2 py-1 focus:outline-none"
+            className="w-48 rounded-sm border border-light-outline-variant bg-light-surface px-2 py-1 font-code text-code-md text-light-on-surface focus:border-light-primary focus:outline-none"
           />
           <button
             type="submit"
             aria-label="Apply link"
-            className="bg-light-primary text-light-on-primary hover:bg-light-primary-container inline-flex h-7 w-7 items-center justify-center rounded-sm"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container"
           >
             <Check className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -218,7 +218,7 @@ export function InlineToolbar({
             type="button"
             aria-label="Cancel link"
             onClick={() => setLinkInputOpen(false)}
-            className="text-light-on-surface-variant hover:bg-light-surface-container inline-flex h-7 w-7 items-center justify-center rounded-sm"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-sm text-light-on-surface-variant hover:bg-light-surface-container"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>

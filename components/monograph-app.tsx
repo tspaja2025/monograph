@@ -138,7 +138,15 @@ export function MonographApp() {
   const [viewMode, setViewMode] = useState<"editor" | "preview">("editor")
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [selectedBlockId, setSelectedBlockId] = useState<string>("blk-quote-1")
-  const [toolbarBlockId, setToolbarBlockId] = useState<string>("blk-p-1")
+  const [selectionToolbar, setSelectionToolbar] = useState<{
+    blockId: string
+    blockType: ArticleBlock["type"]
+    top: number
+    left: number
+    placement: "above" | "below"
+  } | null>(null)
+  const savedRangeRef = useRef<Range | null>(null)
+  const toolbarHostRef = useRef<HTMLDivElement | null>(null)
 
   const [slashMenuOpen, setSlashMenuOpen] = useState(true)
   const [slashFilter, setSlashFilter] = useState("")
@@ -211,7 +219,6 @@ export function MonographApp() {
             const firstPara = active?.blocks.find((b) => b.type === "paragraph")
             if (firstQuote) setSelectedBlockId(firstQuote.id)
             else if (active?.blocks[0]) setSelectedBlockId(active.blocks[0].id)
-            if (firstPara) setToolbarBlockId(firstPara.id)
           }
           if (
             Array.isArray(parsed.mediaAssets) &&
@@ -253,16 +260,79 @@ export function MonographApp() {
     return () => window.clearInterval(id)
   }, [])
 
-  // Track active inline selection formats
+  // Track active inline selection formats and position floating toolbar strictly on highlight
   useEffect(() => {
-    const onSelectionChange = () => {
+    const updateSelectionToolbar = () => {
+      // Keep toolbar visible while interacting with controls/inputs inside the toolbar (e.g. link URL input)
+      if (
+        toolbarHostRef.current &&
+        toolbarHostRef.current.contains(document.activeElement)
+      ) {
+        return
+      }
+
       const sel = window.getSelection()
-      if (!sel || sel.rangeCount === 0) return
+      if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
+        setSelectionToolbar(null)
+        return
+      }
+
+      const text = sel.toString()
+      if (!text || text.trim().length === 0) {
+        setSelectionToolbar(null)
+        return
+      }
+
+      const range = sel.getRangeAt(0)
       const anchorEl =
         sel.anchorNode?.nodeType === Node.ELEMENT_NODE
           ? (sel.anchorNode as Element)
           : sel.anchorNode?.parentElement
-      if (!anchorEl?.closest("#editor-blocks")) return
+      const focusEl =
+        sel.focusNode?.nodeType === Node.ELEMENT_NODE
+          ? (sel.focusNode as Element)
+          : sel.focusNode?.parentElement
+
+      const editorRoot = anchorEl?.closest("#editor-blocks")
+      if (!editorRoot || !focusEl?.closest("#editor-blocks")) {
+        setSelectionToolbar(null)
+        return
+      }
+
+      const editableHost = anchorEl?.closest('[contenteditable="true"]')
+      const blockWrapper = anchorEl?.closest("[data-block-id]")
+      if (!editableHost || !blockWrapper) {
+        setSelectionToolbar(null)
+        return
+      }
+
+      const rect = range.getBoundingClientRect()
+      if (rect.width === 0 && rect.height === 0) {
+        setSelectionToolbar(null)
+        return
+      }
+
+      savedRangeRef.current = range.cloneRange()
+
+      const blockId = blockWrapper.getAttribute("data-block-id") ?? ""
+      const rawType = (blockWrapper.getAttribute("data-block") ??
+        "paragraph") as ArticleBlock["type"]
+
+      const placement: "above" | "below" = rect.top < 76 ? "below" : "above"
+      const rawLeft = rect.left + rect.width / 2
+      const clampedLeft = Math.max(
+        180,
+        Math.min(window.innerWidth - 180, rawLeft)
+      )
+      const top = placement === "above" ? rect.top - 10 : rect.bottom + 10
+
+      setSelectionToolbar({
+        blockId,
+        blockType: rawType,
+        top,
+        left: clampedLeft,
+        placement,
+      })
 
       try {
         setActiveFormats({
@@ -270,17 +340,29 @@ export function MonographApp() {
           italic: document.queryCommandState("italic"),
           underline: document.queryCommandState("underline"),
           strikethrough: document.queryCommandState("strikeThrough"),
-          code: Boolean(anchorEl.closest("code")),
-          link: Boolean(anchorEl.closest("a")),
-          highlight: Boolean(anchorEl.closest("mark")),
+          code: Boolean(anchorEl?.closest("code")),
+          link: Boolean(anchorEl?.closest("a")),
+          highlight: Boolean(anchorEl?.closest("mark")),
         })
       } catch {
         // Ignore browser command state errors
       }
     }
-    document.addEventListener("selectionchange", onSelectionChange)
-    return () =>
-      document.removeEventListener("selectionchange", onSelectionChange)
+
+    const handleScrollOrResize = () => {
+      const sel = window.getSelection()
+      if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return
+      updateSelectionToolbar()
+    }
+
+    document.addEventListener("selectionchange", updateSelectionToolbar)
+    window.addEventListener("scroll", handleScrollOrResize, true)
+    window.addEventListener("resize", handleScrollOrResize)
+    return () => {
+      document.removeEventListener("selectionchange", updateSelectionToolbar)
+      window.removeEventListener("scroll", handleScrollOrResize, true)
+      window.removeEventListener("resize", handleScrollOrResize)
+    }
   }, [])
 
   const activeArticle = useMemo(
@@ -463,14 +545,6 @@ export function MonographApp() {
         blocks: [...article.blocks, newBlock],
       }))
       setSelectedBlockId(newBlock.id)
-      if (
-        type === "paragraph" ||
-        type === "heading" ||
-        type === "quote" ||
-        type === "callout"
-      ) {
-        setToolbarBlockId(newBlock.id)
-      }
       setBlockModalOpen(false)
       setSlashMenuOpen(false)
       setSlashFilter("")
@@ -519,6 +593,15 @@ export function MonographApp() {
         | "highlight",
       value?: string
     ) => {
+      // Restore saved selection range if focus moved into the toolbar (e.g. link input)
+      if (format === "link" && savedRangeRef.current) {
+        const sel = window.getSelection()
+        if (sel) {
+          sel.removeAllRanges()
+          sel.addRange(savedRangeRef.current)
+        }
+      }
+
       if (format === "highlight") {
         const applied = wrapSelectionWithTag("mark")
         if (!applied) {
@@ -540,6 +623,9 @@ export function MonographApp() {
 
       // Sync the active editable DOM back into React state immediately
       const sel = window.getSelection()
+      if (sel && sel.rangeCount > 0) {
+        savedRangeRef.current = sel.getRangeAt(0).cloneRange()
+      }
       const el =
         sel?.anchorNode?.nodeType === Node.ELEMENT_NODE
           ? (sel.anchorNode as Element)
@@ -661,7 +747,6 @@ export function MonographApp() {
     setArticles((prev) => [next, ...prev])
     setActiveArticleId(id)
     setSelectedBlockId(next.blocks[2].id)
-    setToolbarBlockId(next.blocks[2].id)
     setArticlesModalOpen(false)
     setViewMode("editor")
     showToast("New draft created")
@@ -777,45 +862,45 @@ export function MonographApp() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.14 }}
-            className="bg-light-surface text-light-on-surface flex min-h-screen flex-col"
+            className="flex min-h-screen flex-col bg-light-surface text-light-on-surface"
           >
             {/* Floating Header Pills */}
-            <header className="px-gutter-md lg:px-page-margin py-gutter-md gap-gutter-sm pointer-events-none sticky top-0 z-30 flex w-full flex-wrap items-center justify-between">
+            <header className="pointer-events-none sticky top-0 z-30 flex w-full flex-wrap items-center justify-between gap-gutter-sm px-gutter-md py-gutter-md lg:px-page-margin">
               {/* Top-Left Document Pill */}
-              <div className="gap-gutter-sm px-gutter-md py-gutter-xs bg-light-surface-container-lowest border-light-outline-variant pointer-events-auto inline-flex max-w-full items-center rounded-full border shadow-sm">
+              <div className="pointer-events-auto inline-flex max-w-full items-center gap-gutter-sm rounded-full border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-xs shadow-sm">
                 <button
                   type="button"
                   onClick={() => setArticlesModalOpen(true)}
                   aria-label="Back to articles"
-                  className="text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface focus-visible:ring-light-primary inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors duration-100 focus-visible:ring-2 focus-visible:outline-none"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-light-on-surface-variant transition-colors duration-100 hover:bg-light-surface-container-low hover:text-light-on-surface focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:outline-none"
                 >
                   <ArrowLeft className="h-4.5 w-4.5" aria-hidden="true" />
                 </button>
-                <span className="font-label text-label-lg text-light-on-surface shrink-0 whitespace-nowrap">
+                <span className="shrink-0 font-label text-label-lg whitespace-nowrap text-light-on-surface">
                   Monograph
                 </span>
                 <span
-                  className="text-light-outline-variant hidden sm:inline"
+                  className="hidden text-light-outline-variant sm:inline"
                   aria-hidden="true"
                 >
                   /
                 </span>
-                <span className="font-label text-label-sm text-light-on-surface-variant hidden truncate tabular-nums sm:inline">
+                <span className="hidden truncate font-label text-label-sm text-light-on-surface-variant tabular-nums sm:inline">
                   {draftStatusText}
                 </span>
               </div>
 
               {/* Top-Right Action Pills */}
-              <div className="gap-gutter-sm pointer-events-auto inline-flex shrink-0 items-center">
+              <div className="pointer-events-auto inline-flex shrink-0 items-center gap-gutter-sm">
                 <button
                   type="button"
                   aria-pressed={sidebarOpen}
                   onClick={() => setSidebarOpen((prev) => !prev)}
-                  className="gap-gutter-sm px-gutter-md py-gutter-sm bg-light-surface-container-lowest text-light-on-surface border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container-low focus-visible:ring-light-primary inline-flex shrink-0 items-center rounded-full border whitespace-nowrap shadow-sm transition-colors duration-100 focus-visible:ring-2 focus-visible:outline-none"
+                  className="inline-flex shrink-0 items-center gap-gutter-sm rounded-full border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-label text-label-lg whitespace-nowrap text-light-on-surface shadow-sm transition-colors duration-100 hover:bg-light-surface-container-low focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:outline-none"
                 >
                   <SlidersHorizontal
                     className={cn(
-                      "h-4 w-4",
+                      "h-[16px] w-[16px]",
                       sidebarOpen
                         ? "text-light-primary"
                         : "text-light-on-surface-variant"
@@ -828,7 +913,7 @@ export function MonographApp() {
                 <button
                   type="button"
                   onClick={() => setViewMode("preview")}
-                  className="gap-gutter-sm px-gutter-md py-gutter-sm bg-light-surface-container-lowest text-light-on-surface border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container-low focus-visible:ring-light-primary inline-flex shrink-0 items-center rounded-full border whitespace-nowrap shadow-sm transition-colors duration-100 focus-visible:ring-2 focus-visible:outline-none"
+                  className="inline-flex shrink-0 items-center gap-gutter-sm rounded-full border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-label text-label-lg whitespace-nowrap text-light-on-surface shadow-sm transition-colors duration-100 hover:bg-light-surface-container-low focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:outline-none"
                 >
                   <Eye className="h-4.25 w-4.25" aria-hidden="true" />
                   <span>Preview</span>
@@ -837,7 +922,7 @@ export function MonographApp() {
                 <button
                   type="button"
                   onClick={handlePublish}
-                  className="px-gutter-md py-gutter-sm bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container focus-visible:ring-light-primary inline-flex shrink-0 items-center justify-center rounded-full whitespace-nowrap shadow-sm transition-colors duration-100 focus-visible:ring-2 focus-visible:outline-none"
+                  className="inline-flex shrink-0 items-center justify-center rounded-full bg-light-primary px-gutter-md py-gutter-sm font-label text-label-lg whitespace-nowrap text-light-on-primary shadow-sm transition-colors duration-100 hover:bg-light-primary-container focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:outline-none"
                 >
                   {activeArticle.status === "published"
                     ? "Published"
@@ -850,13 +935,13 @@ export function MonographApp() {
             <div className="flex flex-1 flex-col items-stretch lg:flex-row">
               {/* Focused Article Canvas */}
               <main className="min-w-0 flex-1">
-                <div className="px-gutter-md sm:px-page-margin pt-section mx-auto w-full max-w-3xl pb-32">
+                <div className="mx-auto w-full max-w-3xl px-gutter-md pt-section pb-32 sm:px-page-margin">
                   <article
                     id="editor-blocks"
-                    className="gap-gutter-md flex flex-col"
+                    className="flex flex-col gap-gutter-md"
                   >
                     {/* Article Metadata Eyebrow */}
-                    <div className="gap-gutter-sm flex flex-wrap items-center pl-10">
+                    <div className="flex flex-wrap items-center gap-gutter-sm pl-10">
                       <span className="font-label text-label-md text-light-secondary">
                         {activeArticle.issueLabel}
                       </span>
@@ -874,7 +959,6 @@ export function MonographApp() {
                     {/* Editable Article Blocks */}
                     {activeArticle.blocks.map((block, index) => {
                       const isSelected = selectedBlockId === block.id
-                      const showToolbar = toolbarBlockId === block.id
                       const isDropTarget =
                         dragOverBlockId === block.id &&
                         draggedBlockId !== block.id
@@ -920,29 +1004,19 @@ export function MonographApp() {
                           }}
                           onClick={() => {
                             setSelectedBlockId(block.id)
-                            if (
-                              block.type === "paragraph" ||
-                              block.type === "heading" ||
-                              block.type === "quote" ||
-                              block.type === "callout"
-                            ) {
-                              setToolbarBlockId(block.id)
-                            }
                           }}
                           className={cn(
-                            "group gap-gutter-sm relative flex items-start transition-opacity duration-100",
-                            block.type === "paragraph" && showToolbar
-                              ? "pt-section"
-                              : spacingClass,
+                            "group relative flex items-start gap-gutter-sm transition-opacity duration-100",
+                            spacingClass,
                             draggedBlockId === block.id && "opacity-50",
                             isDropTarget &&
-                              'before:bg-light-primary before:absolute before:-top-1 before:right-0 before:left-10 before:h-0.5 before:rounded-full before:content-[""]'
+                              'before:absolute before:-top-1 before:right-0 before:left-10 before:h-0.5 before:rounded-full before:bg-light-primary before:content-[""]'
                           )}
                         >
                           {/* Left-Gutter Drag Handle */}
                           <div
                             className={cn(
-                              "pt-gutter-xs flex w-8 shrink-0 items-center justify-end transition-opacity duration-100",
+                              "flex w-8 shrink-0 items-center justify-end pt-gutter-xs transition-opacity duration-100",
                               isSelected
                                 ? "opacity-70 group-hover:opacity-100"
                                 : "opacity-0 group-hover:opacity-100"
@@ -951,7 +1025,7 @@ export function MonographApp() {
                             <button
                               type="button"
                               aria-label={`Drag ${block.type} block`}
-                              className="text-light-on-surface-variant hover:bg-light-surface-container-low inline-flex h-6 w-6 cursor-grab items-center justify-center rounded-sm active:cursor-grabbing"
+                              className="inline-flex h-6 w-6 cursor-grab items-center justify-center rounded-sm text-light-on-surface-variant hover:bg-light-surface-container-low active:cursor-grabbing"
                             >
                               <GripVertical
                                 className="h-4 w-4"
@@ -962,20 +1036,6 @@ export function MonographApp() {
 
                           {/* Block Body */}
                           <div className="relative min-w-0 flex-1">
-                            {/* Floating Inline Text Formatting Toolbar */}
-                            {showToolbar && (
-                              <div className="absolute -top-11 left-0 z-20 sm:left-12">
-                                <InlineToolbar
-                                  activeBlockType={block.type}
-                                  activeFormats={activeFormats}
-                                  onFormat={handleInlineFormat}
-                                  onConvertType={(nextType) =>
-                                    handleConvertBlockType(block.id, nextType)
-                                  }
-                                />
-                              </div>
-                            )}
-
                             {block.type === "title" && (
                               <EditableBlockContent
                                 id={block.id}
@@ -987,7 +1047,7 @@ export function MonographApp() {
                                 }
                                 onFocus={() => setSelectedBlockId(block.id)}
                                 className={cn(
-                                  "font-display text-display-lg-mobile sm:text-display-lg text-light-on-surface text-balance",
+                                  "font-display text-display-lg-mobile text-balance text-light-on-surface sm:text-display-lg",
                                   alignClass
                                 )}
                               />
@@ -1004,18 +1064,19 @@ export function MonographApp() {
                                 }
                                 onFocus={() => setSelectedBlockId(block.id)}
                                 className={cn(
-                                  "font-headline text-headline-md text-light-on-surface-variant text-pretty",
+                                  "font-headline text-headline-md text-pretty text-light-on-surface-variant",
                                   alignClass
                                 )}
                               />
                             )}
 
                             {block.type === "image" && (
-                              <figure className="gap-gutter-xs py-gutter-xs flex flex-col">
-                                <div className="border-light-outline-variant bg-light-surface-container-low group/img relative overflow-hidden rounded border">
+                              <figure className="flex flex-col gap-gutter-xs py-gutter-xs">
+                                <div className="group/img relative overflow-hidden rounded border border-light-outline-variant bg-light-surface-container-low">
                                   <EditorialImage
                                     src={
-                                      block.imageSrc ?? "/kyoto_desk_study.jpg"
+                                      block.imageSrc ??
+                                      "/images/kyoto-desk-study.jpg"
                                     }
                                     alt={
                                       block.imageAlt ?? "Editorial photograph"
@@ -1036,10 +1097,10 @@ export function MonographApp() {
                                         initialSrc: block.imageSrc,
                                       })
                                     }}
-                                    className="bg-light-surface-container-lowest/95 border-light-outline-variant font-label text-label-sm text-light-on-surface hover:bg-light-surface-container-lowest absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 opacity-0 shadow-sm transition-opacity duration-150 group-hover/img:opacity-100 focus-visible:opacity-100"
+                                    className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant bg-light-surface-container-lowest/95 px-3 py-1.5 font-label text-label-sm text-light-on-surface opacity-0 shadow-sm transition-opacity duration-150 group-hover/img:opacity-100 hover:bg-light-surface-container-lowest focus-visible:opacity-100"
                                   >
                                     <ImageIcon
-                                      className="text-light-primary h-3.5 w-3.5"
+                                      className="h-3.5 w-3.5 text-light-primary"
                                       aria-hidden="true"
                                     />
                                     <span>Replace image</span>
@@ -1058,7 +1119,7 @@ export function MonographApp() {
                                   }
                                   onFocus={() => setSelectedBlockId(block.id)}
                                   className={cn(
-                                    "font-label text-label-sm text-light-on-surface-variant pt-gutter-xs",
+                                    "pt-gutter-xs font-label text-label-sm text-light-on-surface-variant",
                                     alignClass
                                   )}
                                 />
@@ -1084,10 +1145,9 @@ export function MonographApp() {
                                   }
                                   onFocus={() => {
                                     setSelectedBlockId(block.id)
-                                    setToolbarBlockId(block.id)
                                   }}
                                   className={cn(
-                                    "font-body text-body-lg text-light-on-surface text-pretty",
+                                    "font-body text-body-lg text-pretty text-light-on-surface",
                                     alignClass
                                   )}
                                 />
@@ -1107,10 +1167,9 @@ export function MonographApp() {
                                   }
                                   onFocus={() => {
                                     setSelectedBlockId(block.id)
-                                    setToolbarBlockId(block.id)
                                   }}
                                   className={cn(
-                                    "font-headline text-headline-lg text-light-on-surface text-balance",
+                                    "font-headline text-headline-lg text-balance text-light-on-surface",
                                     alignClass
                                   )}
                                 />
@@ -1120,9 +1179,9 @@ export function MonographApp() {
                             {block.type === "quote" && (
                               <blockquote
                                 className={cn(
-                                  "gap-gutter-xs flex flex-col",
+                                  "flex flex-col gap-gutter-xs",
                                   block.accentRule !== false
-                                    ? "pl-gutter-lg border-light-primary border-l-2"
+                                    ? "border-l-2 border-light-primary pl-gutter-lg"
                                     : "pl-2",
                                   surfaceClass,
                                   alignClass
@@ -1139,9 +1198,8 @@ export function MonographApp() {
                                   }
                                   onFocus={() => {
                                     setSelectedBlockId(block.id)
-                                    setToolbarBlockId(block.id)
                                   }}
-                                  className="font-headline text-headline-md text-light-on-surface text-pretty italic"
+                                  className="font-headline text-headline-md text-pretty text-light-on-surface italic"
                                 />
                                 <EditableBlockContent
                                   id={`${block.id}-attr`}
@@ -1164,7 +1222,7 @@ export function MonographApp() {
                               <div
                                 role="note"
                                 className={cn(
-                                  "gap-gutter-md p-gutter-md border-light-outline-variant text-light-on-surface flex w-full items-start rounded border",
+                                  "flex w-full items-start gap-gutter-md rounded border border-light-outline-variant p-gutter-md text-light-on-surface",
                                   block.surface === "blush"
                                     ? "bg-light-surface-variant/70"
                                     : block.surface === "paper"
@@ -1174,7 +1232,7 @@ export function MonographApp() {
                                 )}
                               >
                                 <Info
-                                  className="text-light-secondary mt-0.5 h-5 w-5 shrink-0"
+                                  className="mt-0.5 h-5 w-5 shrink-0 text-light-secondary"
                                   aria-hidden="true"
                                 />
                                 <EditableBlockContent
@@ -1188,9 +1246,8 @@ export function MonographApp() {
                                   }
                                   onFocus={() => {
                                     setSelectedBlockId(block.id)
-                                    setToolbarBlockId(block.id)
                                   }}
-                                  className="font-body text-body-md text-light-on-surface flex-1"
+                                  className="flex-1 font-body text-body-md text-light-on-surface"
                                 />
                                 <button
                                   type="button"
@@ -1199,7 +1256,7 @@ export function MonographApp() {
                                     e.stopPropagation()
                                     handleDeleteBlock(block.id)
                                   }}
-                                  className="text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm"
+                                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface"
                                 >
                                   <X className="h-4 w-4" aria-hidden="true" />
                                 </button>
@@ -1209,7 +1266,7 @@ export function MonographApp() {
                             {block.type === "list" && (
                               <ul
                                 className={cn(
-                                  "gap-gutter-sm pl-gutter-md marker:text-light-primary flex list-disc flex-col",
+                                  "flex list-disc flex-col gap-gutter-sm pl-gutter-md marker:text-light-primary",
                                   surfaceClass,
                                   alignClass
                                 )}
@@ -1264,7 +1321,7 @@ export function MonographApp() {
                             )}
 
                             {block.type === "code" && (
-                              <pre className="p-gutter-md bg-light-surface-container border-light-outline-variant overflow-x-auto rounded border">
+                              <pre className="overflow-x-auto rounded border border-light-outline-variant bg-light-surface-container p-gutter-md">
                                 <EditableBlockContent
                                   id={block.id}
                                   tag="code"
@@ -1276,14 +1333,14 @@ export function MonographApp() {
                                     })
                                   }
                                   onFocus={() => setSelectedBlockId(block.id)}
-                                  className="font-code text-code-md text-light-on-surface block whitespace-pre"
+                                  className="block font-code text-code-md whitespace-pre text-light-on-surface"
                                 />
                               </pre>
                             )}
 
                             {block.type === "divider" && (
                               <div className="py-gutter-sm">
-                                <hr className="border-light-outline-variant border-t" />
+                                <hr className="border-t border-light-outline-variant" />
                               </div>
                             )}
                           </div>
@@ -1294,7 +1351,7 @@ export function MonographApp() {
                     {/* Active Block with Slash Command Trigger & Open Block Picker Popover */}
                     <div
                       id="active-slash-block"
-                      className="gap-gutter-sm pt-gutter-xs relative flex items-start"
+                      className="relative flex items-start gap-gutter-sm pt-gutter-xs"
                     >
                       <div className="flex w-8 shrink-0 items-center justify-end pt-1">
                         <button
@@ -1312,7 +1369,7 @@ export function MonographApp() {
                               )
                             }
                           }}
-                          className="bg-light-surface-container-lowest text-light-primary border-light-outline-variant hover:bg-light-surface-container-low focus-visible:ring-light-primary inline-flex h-7 w-7 items-center justify-center rounded border transition-colors duration-100 focus-visible:ring-2 focus-visible:outline-none"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-primary transition-colors duration-100 hover:bg-light-surface-container-low focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:outline-none"
                         >
                           <Plus className="h-4.5 w-4.5" aria-hidden="true" />
                         </button>
@@ -1320,7 +1377,7 @@ export function MonographApp() {
 
                       <div className="relative min-w-0 flex-1">
                         {/* Active Slash Input Line */}
-                        <div className="gap-gutter-xs px-gutter-sm py-gutter-xs bg-light-surface-container-low border-light-outline-variant focus-within:border-light-primary flex items-center rounded border">
+                        <div className="flex items-center gap-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-low px-gutter-sm py-gutter-xs focus-within:border-light-primary">
                           <span className="font-code text-code-md text-light-primary select-none">
                             /
                           </span>
@@ -1359,13 +1416,13 @@ export function MonographApp() {
                             }}
                             placeholder="Type to filter blocks, or choose below…"
                             aria-label="Filter slash command blocks"
-                            className="font-body text-body-lg text-light-on-surface placeholder:text-light-on-surface-variant w-full border-0 bg-transparent p-0 focus:ring-0 focus:outline-none"
+                            className="w-full border-0 bg-transparent p-0 font-body text-body-lg text-light-on-surface placeholder:text-light-on-surface-variant focus:ring-0 focus:outline-none"
                           />
                           <button
                             type="button"
                             onClick={() => setBlockModalOpen(true)}
                             title="Open full block picker (⌘/)"
-                            className="font-label text-label-sm text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface inline-flex shrink-0 items-center gap-1 rounded-sm px-2 py-0.5 whitespace-nowrap transition-colors"
+                            className="inline-flex shrink-0 items-center gap-1 rounded-sm px-2 py-0.5 font-label text-label-sm whitespace-nowrap text-light-on-surface-variant transition-colors hover:bg-light-surface-container hover:text-light-on-surface"
                           >
                             <LayoutGrid
                               className="h-3.5 w-3.5"
@@ -1386,17 +1443,17 @@ export function MonographApp() {
                                 duration: 0.14,
                                 ease: [0.2, 0, 0, 1],
                               }}
-                              className="mt-gutter-sm relative"
+                              className="relative mt-gutter-sm"
                             >
                               <ul
                                 role="menu"
                                 id="slash-command-menu"
                                 aria-label="Insert block type"
-                                className="p-gutter-xs bg-light-surface-container-lowest border-light-outline-variant gap-gutter-xs flex w-full flex-col rounded-md border shadow-md sm:w-80"
+                                className="flex w-full flex-col gap-gutter-xs rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-gutter-xs shadow-md sm:w-80"
                               >
                                 <li
                                   role="presentation"
-                                  className="px-gutter-sm pt-gutter-xs flex items-center justify-between"
+                                  className="flex items-center justify-between px-gutter-sm pt-gutter-xs"
                                 >
                                   <span className="font-label text-label-sm text-light-on-surface-variant">
                                     Insert block
@@ -1407,14 +1464,14 @@ export function MonographApp() {
                                       setSlashMenuOpen(false)
                                       setBlockModalOpen(true)
                                     }}
-                                    className="font-code text-light-secondary hover:text-light-primary text-[11px] transition-colors"
+                                    className="font-code text-[11px] text-light-secondary transition-colors hover:text-light-primary"
                                   >
                                     Browse ⌘/
                                   </button>
                                 </li>
 
                                 {slashEntries.length === 0 ? (
-                                  <li className="px-gutter-sm font-label text-label-sm text-light-on-surface-variant py-3">
+                                  <li className="px-gutter-sm py-3 font-label text-label-sm text-light-on-surface-variant">
                                     No blocks match &ldquo;{slashFilter}&rdquo;
                                   </li>
                                 ) : (
@@ -1428,7 +1485,7 @@ export function MonographApp() {
                                           idx > 0 && (
                                             <div
                                               role="separator"
-                                              className="my-gutter-xs border-light-outline-variant border-t"
+                                              className="my-gutter-xs border-t border-light-outline-variant"
                                             />
                                           )}
                                         <button
@@ -1441,13 +1498,13 @@ export function MonographApp() {
                                             handleInsertBlock(entry.type)
                                           }
                                           className={cn(
-                                            "px-gutter-sm py-gutter-xs flex w-full items-center justify-between rounded-sm text-left transition-colors duration-100",
+                                            "flex w-full items-center justify-between rounded-sm px-gutter-sm py-gutter-xs text-left transition-colors duration-100",
                                             isHighlighted
                                               ? "bg-light-surface-container-low text-light-on-surface"
                                               : "text-light-on-surface hover:bg-light-surface-container-low"
                                           )}
                                         >
-                                          <div className="gap-gutter-sm flex min-w-0 items-center">
+                                          <div className="flex min-w-0 items-center gap-gutter-sm">
                                             <Icon
                                               className={cn(
                                                 "h-4.5 w-4.5 shrink-0",
@@ -1461,15 +1518,15 @@ export function MonographApp() {
                                               aria-hidden="true"
                                             />
                                             <div className="flex min-w-0 flex-col">
-                                              <span className="font-label text-label-md text-light-on-surface truncate">
+                                              <span className="truncate font-label text-label-md text-light-on-surface">
                                                 {entry.name}
                                               </span>
-                                              <span className="font-label text-label-sm text-light-on-surface-variant truncate">
+                                              <span className="truncate font-label text-label-sm text-light-on-surface-variant">
                                                 {entry.description}
                                               </span>
                                             </div>
                                           </div>
-                                          <span className="font-code text-code-md text-light-on-surface-variant ml-2 shrink-0">
+                                          <span className="ml-2 shrink-0 font-code text-code-md text-light-on-surface-variant">
                                             {entry.shortcut}
                                           </span>
                                         </button>
@@ -1553,7 +1610,7 @@ export function MonographApp() {
               setSelectedBlockId(
                 firstQuote?.id ?? firstPara?.id ?? next?.blocks[0]?.id ?? ""
               )
-              setToolbarBlockId(firstPara?.id ?? "")
+              setSelectionToolbar(null)
               setArticlesModalOpen(false)
               setViewMode("editor")
             }}
@@ -1575,7 +1632,7 @@ export function MonographApp() {
             transition={{ duration: 0.16, ease: [0.2, 0, 0, 1] }}
             role="status"
             aria-live="polite"
-            className="bg-light-inverse-surface text-light-inverse-on-surface border-light-outline fixed bottom-6 left-1/2 z-50 inline-flex -translate-x-1/2 items-center gap-3 rounded-full border px-4 py-2 shadow-lg"
+            className="fixed bottom-6 left-1/2 z-50 inline-flex -translate-x-1/2 items-center gap-3 rounded-full border border-light-outline bg-light-inverse-surface px-4 py-2 text-light-inverse-on-surface shadow-lg"
           >
             <span className="font-label text-label-md whitespace-nowrap">
               {toast.text}
@@ -1584,12 +1641,50 @@ export function MonographApp() {
               <button
                 type="button"
                 onClick={toast.onAction}
-                className="font-label text-label-md text-light-inverse-primary hover:text-light-on-primary whitespace-nowrap underline underline-offset-4"
+                className="font-label text-label-md whitespace-nowrap text-light-inverse-primary underline underline-offset-4 hover:text-light-on-primary"
               >
                 {toast.actionLabel}
               </button>
             )}
           </motion.div>
+        )}
+      </AnimatePresence>
+      {/* Selection-Driven Floating Inline Text Formatting Toolbar (zero layout shift) */}
+      <AnimatePresence>
+        {viewMode === "editor" && selectionToolbar && (
+          <div
+            ref={toolbarHostRef}
+            style={{
+              position: "fixed",
+              top: selectionToolbar.top,
+              left: selectionToolbar.left,
+              transform:
+                selectionToolbar.placement === "above"
+                  ? "translate(-50%, -100%)"
+                  : "translate(-50%, 0)",
+              zIndex: 45,
+            }}
+          >
+            <motion.div
+              key="selection-inline-toolbar"
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={{ duration: 0.12, ease: [0.2, 0, 0, 1] }}
+            >
+              <InlineToolbar
+                activeBlockType={selectionToolbar.blockType}
+                activeFormats={activeFormats}
+                onFormat={handleInlineFormat}
+                onConvertType={(nextType) => {
+                  handleConvertBlockType(selectionToolbar.blockId, nextType)
+                  setSelectionToolbar((prev) =>
+                    prev ? { ...prev, blockType: nextType } : null
+                  )
+                }}
+              />
+            </motion.div>
+          </div>
         )}
       </AnimatePresence>
     </>
