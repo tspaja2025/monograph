@@ -1,4 +1,4 @@
-import { Article, MediaAsset } from "./types"
+import type { Article, MediaAsset } from "@/lib/types"
 
 export const INITIAL_MEDIA_ASSETS: MediaAsset[] = [
   {
@@ -193,7 +193,7 @@ export function createInitialArticles(now = Date.now()): Article[] {
           id: "blk-2-image",
           type: "image",
           content: "",
-          imageSrc: "/movable_type_tray.jpg",
+          imageSrc: "/movable-type-tray.jpg",
           imageAlt:
             "Metal movable type blocks and brass composing stick on an oak workbench",
           imageCaption:

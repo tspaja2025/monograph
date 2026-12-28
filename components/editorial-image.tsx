@@ -1,7 +1,7 @@
 "use client"
 
 import { EditorialImageProps } from "@/lib/types"
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 import { ImageOff } from "lucide-react"
 import Image from "next/image"
 import { useState } from "react"
@@ -21,16 +21,16 @@ export function EditorialImage({
     return (
       <div
         className={cn(
-          "from-light-surface-container to-light-surface-variant relative flex w-full flex-col items-center justify-center gap-2 overflow-hidden bg-linear-to-br p-6 text-center",
+          "relative flex w-full flex-col items-center justify-center gap-2 overflow-hidden bg-linear-to-br from-light-surface-container to-light-surface-variant p-6 text-center",
           aspectClassName,
           className
         )}
       >
         <ImageOff
-          className="text-light-on-surface-variant h-6 w-6"
+          className="h-6 w-6 text-light-on-surface-variant"
           aria-hidden="true"
         />
-        <span className="font-label text-label-sm text-light-on-surface-variant line-clamp-2 max-w-xs">
+        <span className="line-clamp-2 max-w-xs font-label text-label-sm text-light-on-surface-variant">
           {alt || "Editorial photograph unavailable"}
         </span>
       </div>
@@ -40,7 +40,7 @@ export function EditorialImage({
   return (
     <div
       className={cn(
-        "bg-light-surface-container-low relative w-full overflow-hidden",
+        "relative w-full overflow-hidden bg-light-surface-container-low",
         aspectClassName,
         className
       )}

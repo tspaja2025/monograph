@@ -2,11 +2,22 @@
 
 import { createId } from "@/lib/editor-utils"
 import { MediaAsset, MediaFilter, MediaLibraryModalProps } from "@/lib/types"
-import { cn } from "cn"
 import { Check, Images, Search, Upload, X } from "lucide-react"
-import { motion } from "motion/react"
-import { useEffect, useMemo, useRef, useState } from "react"
-import { EditorialImage } from "./editorial-image"
+import { useMemo, useRef, useState } from "react"
+import { EditorialImage } from "@/components/editorial-image"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import { cn } from "cn"
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -15,6 +26,7 @@ function formatBytes(bytes: number): string {
 }
 
 export function MediaLibraryModal({
+  open,
   assets,
   mode = "insert",
   initialSelectedSrc,
@@ -61,17 +73,6 @@ export function MediaLibraryModal({
       null,
     [assets, filteredAssets, selectedId]
   )
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault()
-        onClose()
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown)
-    return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [onClose])
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -137,31 +138,11 @@ export function MediaLibraryModal({
   }
 
   return (
-    <div
-      className="p-gutter-md sm:p-page-margin fixed inset-0 z-50 flex items-center justify-center"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="media-modal-title"
-    >
-      {/* Scrim */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.14 }}
-        onClick={onClose}
-        className="bg-light-on-surface/35 fixed inset-0 backdrop-blur-[1px]"
-      />
-
-      {/* Dialog */}
-      <motion.div
-        initial={{ opacity: 0, scale: 0.97, y: 8 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.97, y: 6 }}
-        transition={{ duration: 0.16, ease: [0.2, 0, 0, 1] }}
-        className="bg-light-surface-container-lowest border-light-outline-variant relative z-10 flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-lg border shadow-xl"
+    <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
+      <DialogContent
+        showCloseButton={false}
+        className="flex max-h-[90vh] w-full max-w-4xl flex-col gap-0 overflow-hidden rounded-lg border border-border bg-card p-0 shadow-xl ring-0 sm:max-w-4xl"
       >
-        {/* Hidden File Input */}
         <input
           ref={fileInputRef}
           type="file"
@@ -172,180 +153,172 @@ export function MediaLibraryModal({
         />
 
         {/* Modal Header */}
-        <header className="px-gutter-lg py-gutter-md border-light-outline-variant gap-gutter-md flex shrink-0 items-center justify-between border-b">
-          <div className="gap-gutter-sm flex min-w-0 items-center">
-            <span className="bg-light-surface-variant text-light-primary inline-flex h-8 w-8 shrink-0 items-center justify-center rounded">
+        <header className="flex shrink-0 items-center justify-between gap-gutter-md border-b border-border px-gutter-lg py-gutter-md">
+          <div className="flex min-w-0 items-center gap-gutter-sm">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded bg-accent text-primary">
               <Images className="h-4.5 w-4.5" aria-hidden="true" />
             </span>
             <div className="flex min-w-0 flex-col">
-              <h2
-                id="media-modal-title"
-                className="font-title text-title-lg text-light-on-surface"
-              >
+              <DialogTitle className="font-title text-title-lg font-bold text-foreground">
                 Media Library
-              </h2>
-              <span className="font-label text-label-sm text-light-on-surface-variant truncate">
+              </DialogTitle>
+              <DialogDescription className="truncate font-label text-label-sm text-muted-foreground">
                 Select an editorial photograph or upload a new asset
-              </span>
+              </DialogDescription>
             </div>
           </div>
 
-          <div className="gap-gutter-sm flex shrink-0 items-center">
-            <button
+          <div className="flex shrink-0 items-center gap-gutter-sm">
+            <Button
               type="button"
+              variant="outline"
               onClick={() => fileInputRef.current?.click()}
-              className="gap-gutter-sm px-gutter-md bg-light-surface-container-lowest text-light-on-surface border-light-outline-variant font-label text-label-md hover:bg-light-surface-container-low focus-visible:ring-light-primary inline-flex h-8 items-center rounded-full border whitespace-nowrap transition-colors duration-100 focus-visible:ring-2 focus-visible:outline-none"
+              className="h-8 rounded-full border-border bg-card px-gutter-md font-label text-label-md whitespace-nowrap"
             >
               <Upload
-                className="text-light-primary h-4 w-4"
+                className="h-4 w-4 text-primary"
                 aria-hidden="true"
+                data-icon="inline-start"
               />
               <span>Upload Image</span>
-            </button>
+            </Button>
 
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               onClick={onClose}
               aria-label="Close media library"
-              className="text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface focus-visible:ring-light-primary inline-flex h-8 w-8 items-center justify-center rounded transition-colors duration-100 focus-visible:ring-2 focus-visible:outline-none"
+              className="text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <X className="h-4.5 w-4.5" aria-hidden="true" />
-            </button>
+            </Button>
           </div>
         </header>
 
         {/* Search & Filter Bar */}
-        <div className="px-gutter-lg py-gutter-md border-light-outline-variant bg-light-surface-container-low gap-gutter-md flex shrink-0 flex-wrap items-center justify-between border-b">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-gutter-md border-b border-border bg-muted px-gutter-lg py-gutter-md">
           <div className="relative flex min-w-64 flex-1 items-center">
             <Search
-              className="text-light-on-surface-variant pointer-events-none absolute left-3 h-4.5 w-4.5"
+              className="pointer-events-none absolute left-3 z-10 h-4.5 w-4.5 text-muted-foreground"
               aria-hidden="true"
             />
-            <input
+            <Input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search by filename, alt text, or issue…"
               aria-label="Search media assets"
-              className="pr-gutter-md py-gutter-xs bg-light-surface-container-lowest border-light-outline-variant font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-light-primary w-full rounded border pl-10 focus:ring-1 focus:outline-none"
+              className="h-9 rounded border-border bg-card pr-gutter-md pl-10 font-body text-body-md text-foreground placeholder:text-muted-foreground md:text-body-md"
             />
           </div>
 
-          <div
-            className="gap-gutter-xs flex flex-wrap items-center"
-            role="tablist"
-            aria-label="Media filter"
+          <Tabs
+            value={activeTab}
+            onValueChange={(val) => setActiveTab(val as MediaFilter)}
           >
-            {(
-              [
-                { id: "all", label: `All Assets (${assets.length})` },
-                { id: "desk", label: "Desk Studies" },
-                { id: "press", label: "Print & Type" },
-                ...(hasUploads
-                  ? [{ id: "upload" as const, label: "Uploads" }]
-                  : []),
-              ] as const
-            ).map((tab) => {
-              const isSelected = activeTab === tab.id
-              return (
-                <button
+            <TabsList className="flex h-auto flex-wrap justify-start gap-gutter-xs bg-transparent p-0">
+              {(
+                [
+                  { id: "all", label: `All Assets (${assets.length})` },
+                  { id: "desk", label: "Desk Studies" },
+                  { id: "press", label: "Print & Type" },
+                  ...(hasUploads
+                    ? [{ id: "upload" as const, label: "Uploads" }]
+                    : []),
+                ] as const
+              ).map((tab) => (
+                <TabsTrigger
                   key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={cn(
-                    "px-gutter-md py-gutter-xs font-label text-label-md rounded-full whitespace-nowrap transition-colors duration-100",
-                    isSelected
-                      ? "bg-light-primary text-light-on-primary"
-                      : "bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant hover:text-light-on-surface border"
-                  )}
+                  value={tab.id}
+                  className="rounded-full border border-border bg-card px-gutter-md py-gutter-xs font-label text-label-md whitespace-nowrap text-muted-foreground after:hidden hover:text-foreground data-active:border-primary data-active:bg-primary data-active:text-primary-foreground data-active:shadow-none"
                 >
                   {tab.label}
-                </button>
-              )
-            })}
-          </div>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
         </div>
 
         {uploadError && (
-          <div className="px-gutter-lg bg-light-error-container text-light-on-error-container font-label text-label-sm border-light-outline-variant border-b py-2">
+          <div className="shrink-0 border-b border-border bg-light-error-container px-gutter-lg py-2 font-label text-label-sm text-light-on-error-container">
             {uploadError}
           </div>
         )}
 
         {/* Two-Pane Body: Asset Grid + Selected Inspector */}
-        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[1fr_280px]">
-          {/* Left: 2x2 Media Grid */}
-          <div className="p-gutter-lg gap-gutter-md grid grid-cols-1 content-start sm:grid-cols-2">
-            {filteredAssets.length === 0 ? (
-              <div className="flex flex-col items-center gap-2 py-12 text-center sm:col-span-2">
-                <p className="font-title text-title-md text-light-on-surface">
-                  No media found
-                </p>
-                <p className="font-body text-body-md text-light-on-surface-variant">
-                  Adjust your filter or upload a new photograph.
-                </p>
-              </div>
-            ) : (
-              filteredAssets.map((asset) => {
-                const isSelected = selectedAsset?.id === asset.id
-                return (
-                  <button
-                    key={asset.id}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => setSelectedId(asset.id)}
-                    onDoubleClick={() =>
-                      onSelectAsset({
-                        src: asset.src,
-                        alt: asset.alt,
-                        caption: asset.caption,
-                      })
-                    }
-                    className={cn(
-                      "flex flex-col overflow-hidden rounded text-left transition-colors duration-100",
-                      isSelected
-                        ? "border-light-primary bg-light-surface-container-low border-2"
-                        : "border-light-outline-variant bg-light-surface-container-lowest hover:bg-light-surface-container-low border"
-                    )}
-                  >
-                    <div className="relative w-full">
-                      <EditorialImage
-                        src={asset.src}
-                        alt={asset.alt}
-                        aspectClassName="aspect-video"
-                        sizes="(max-width: 768px) 100vw, 320px"
-                      />
-                      {isSelected && (
-                        <span className="bg-light-primary text-light-on-primary absolute top-2 right-2 inline-flex h-6 w-6 items-center justify-center rounded-full shadow-sm">
-                          <Check className="h-4 w-4" aria-hidden="true" />
-                        </span>
+        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden md:grid-cols-[1fr_280px]">
+          <ScrollArea className="max-h-[55vh]">
+            <div className="grid grid-cols-1 content-start gap-gutter-md p-gutter-lg sm:grid-cols-2">
+              {filteredAssets.length === 0 ? (
+                <div className="flex flex-col items-center gap-2 py-12 text-center sm:col-span-2">
+                  <p className="font-title text-title-md text-foreground">
+                    No media found
+                  </p>
+                  <p className="font-body text-body-md text-muted-foreground">
+                    Adjust your filter or upload a new photograph.
+                  </p>
+                </div>
+              ) : (
+                filteredAssets.map((asset) => {
+                  const isSelected = selectedAsset?.id === asset.id
+                  return (
+                    <button
+                      key={asset.id}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => setSelectedId(asset.id)}
+                      onDoubleClick={() =>
+                        onSelectAsset({
+                          src: asset.src,
+                          alt: asset.alt,
+                          caption: asset.caption,
+                        })
+                      }
+                      className={cn(
+                        "flex flex-col overflow-hidden rounded text-left transition-colors duration-100",
+                        isSelected
+                          ? "border-2 border-primary bg-muted"
+                          : "border border-border bg-card hover:bg-muted"
                       )}
-                    </div>
-                    <div className="p-gutter-sm flex flex-col gap-0.5">
-                      <span className="font-label text-label-md text-light-on-surface truncate">
-                        {asset.filename}
-                      </span>
-                      <span className="font-label text-label-sm text-light-on-surface-variant tabular-nums">
-                        {asset.dimensions} · {asset.fileSize}
-                      </span>
-                    </div>
-                  </button>
-                )
-              })
-            )}
-          </div>
+                    >
+                      <div className="relative w-full">
+                        <EditorialImage
+                          src={asset.src}
+                          alt={asset.alt}
+                          aspectClassName="aspect-video"
+                          sizes="(max-width: 768px) 100vw, 320px"
+                        />
+                        {isSelected && (
+                          <span className="absolute top-2 right-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm">
+                            <Check className="h-4 w-4" aria-hidden="true" />
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-col gap-0.5 p-gutter-sm">
+                        <span className="truncate font-label text-label-md text-foreground">
+                          {asset.filename}
+                        </span>
+                        <span className="font-label text-label-sm text-muted-foreground tabular-nums">
+                          {asset.dimensions} · {asset.fileSize}
+                        </span>
+                      </div>
+                    </button>
+                  )
+                })
+              )}
+            </div>
+          </ScrollArea>
 
           {/* Right: Selected Asset Details Inspector */}
-          <aside className="border-light-outline-variant bg-light-surface-container-low p-gutter-lg gap-gutter-md flex flex-col border-t md:border-t-0 md:border-l">
+          <aside className="flex flex-col gap-gutter-md overflow-y-auto border-t border-border bg-muted p-gutter-lg md:border-t-0 md:border-l">
             {selectedAsset ? (
               <>
-                <div className="gap-gutter-xs flex flex-col">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">
+                <div className="flex flex-col gap-gutter-xs">
+                  <span className="font-label text-label-sm text-muted-foreground">
                     Selected asset
                   </span>
-                  <div className="border-light-outline-variant bg-light-surface-container overflow-hidden rounded border">
+                  <div className="overflow-hidden rounded border border-border bg-secondary">
                     <EditorialImage
                       src={selectedAsset.src}
                       alt={selectedAsset.alt}
@@ -353,19 +326,23 @@ export function MediaLibraryModal({
                       sizes="240px"
                     />
                   </div>
-                  <span className="font-title text-title-md text-light-on-surface pt-gutter-xs truncate">
+                  <span className="truncate pt-gutter-xs font-title text-title-md text-foreground">
                     {selectedAsset.filename}
                   </span>
-                  <span className="font-label text-label-sm text-light-on-surface-variant tabular-nums">
+                  <span className="font-label text-label-sm text-muted-foreground tabular-nums">
                     {selectedAsset.dimensions} · {selectedAsset.fileSize}
                   </span>
                 </div>
 
-                <label className="gap-gutter-xs flex flex-col">
-                  <span className="font-label text-label-md text-light-on-surface">
+                <div className="flex flex-col gap-gutter-xs">
+                  <Label
+                    htmlFor="media-alt-input"
+                    className="font-label text-label-md text-foreground"
+                  >
                     Alt text
-                  </span>
-                  <textarea
+                  </Label>
+                  <Textarea
+                    id="media-alt-input"
                     rows={3}
                     value={selectedAsset.alt}
                     onChange={(e) =>
@@ -373,15 +350,19 @@ export function MediaLibraryModal({
                         alt: e.target.value,
                       })
                     }
-                    className="p-gutter-sm bg-light-surface-container-lowest border-light-outline-variant font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-light-primary w-full rounded border focus:ring-1 focus:outline-none"
+                    className="rounded border-border bg-card font-body text-body-md text-foreground md:text-body-md"
                   />
-                </label>
+                </div>
 
-                <label className="gap-gutter-xs flex flex-col">
-                  <span className="font-label text-label-md text-light-on-surface">
+                <div className="flex flex-col gap-gutter-xs">
+                  <Label
+                    htmlFor="media-caption-input"
+                    className="font-label text-label-md text-foreground"
+                  >
                     Caption
-                  </span>
-                  <textarea
+                  </Label>
+                  <Textarea
+                    id="media-caption-input"
                     rows={2}
                     value={selectedAsset.caption}
                     onChange={(e) =>
@@ -389,12 +370,12 @@ export function MediaLibraryModal({
                         caption: e.target.value,
                       })
                     }
-                    className="p-gutter-sm bg-light-surface-container-lowest border-light-outline-variant font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-light-primary w-full rounded border focus:ring-1 focus:outline-none"
+                    className="rounded border-border bg-card font-body text-body-md text-foreground md:text-body-md"
                   />
-                </label>
+                </div>
               </>
             ) : (
-              <p className="font-body text-body-md text-light-on-surface-variant">
+              <p className="font-body text-body-md text-muted-foreground">
                 Select an image to inspect and edit its details.
               </p>
             )}
@@ -402,21 +383,22 @@ export function MediaLibraryModal({
         </div>
 
         {/* Modal Footer */}
-        <footer className="px-gutter-lg py-gutter-md border-light-outline-variant bg-light-surface-container-low gap-gutter-md flex shrink-0 flex-wrap items-center justify-between border-t">
-          <span className="font-label text-label-sm text-light-on-surface-variant">
+        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-gutter-md border-t border-border bg-muted px-gutter-lg py-gutter-md">
+          <span className="font-label text-label-sm text-muted-foreground">
             Supports JPG, PNG, and WebP up to 10 MB
           </span>
 
-          <div className="gap-gutter-sm flex items-center">
-            <button
+          <div className="flex items-center gap-gutter-sm">
+            <Button
               type="button"
+              variant="outline"
               onClick={onClose}
-              className="px-gutter-md py-gutter-sm bg-light-surface-container-lowest text-light-on-surface border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container focus-visible:ring-light-primary inline-flex items-center justify-center rounded-full border whitespace-nowrap transition-colors duration-100 focus-visible:ring-2 focus-visible:outline-none"
+              className="h-9 rounded-full border-border bg-card px-gutter-md font-label text-label-lg"
             >
               Cancel
-            </button>
+            </Button>
 
-            <button
+            <Button
               type="button"
               disabled={!selectedAsset}
               onClick={() =>
@@ -427,13 +409,13 @@ export function MediaLibraryModal({
                   caption: selectedAsset.caption,
                 })
               }
-              className="px-gutter-md py-gutter-sm bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container focus-visible:ring-light-primary inline-flex items-center justify-center rounded-full whitespace-nowrap transition-colors duration-100 focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50"
+              className="h-9 rounded-full bg-primary px-gutter-md font-label text-label-lg text-primary-foreground hover:bg-light-primary-container"
             >
               {mode === "replace" ? "Replace Image" : "Insert into Article"}
-            </button>
+            </Button>
           </div>
         </footer>
-      </motion.div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

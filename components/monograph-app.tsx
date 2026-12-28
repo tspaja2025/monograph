@@ -19,9 +19,8 @@ import {
   MediaAsset,
   PublishSettings,
   StoredState,
-  ToastMessage,
 } from "@/lib/types"
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 import {
   ArrowLeft,
   Code2,
@@ -39,14 +38,21 @@ import {
 } from "lucide-react"
 import { AnimatePresence, motion } from "motion/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { InlineToolbar } from "./inline-toolbar"
-import { EditableBlockContent } from "./editable-block-content"
-import { EditorialImage } from "./editorial-image"
-import { BlockSettingsSidebar } from "./block-sidebar"
-import { BlockInsertionModal } from "./block-modal"
-import { MediaLibraryModal } from "./media-library-modal"
-import { PagePreviewPublish } from "./preview-publish"
-import { ArticlesModal } from "./articles-modal"
+import { EditableBlockContent } from "@/components/editable-block-content"
+import { EditorialImage } from "@/components/editorial-image"
+import { BlockSettingsSidebar } from "@/components/block-sidebar"
+import { BlockInsertionModal } from "@/components/block-modal"
+import { MediaLibraryModal } from "@/components/media-library-modal"
+import { ArticlesModal } from "@/components/articles-modal"
+import { InlineToolbar } from "@/components/inline-toolbar"
+import {
+  SidebarInset,
+  SidebarProvider,
+  useSidebar,
+} from "@/components/ui/sidebar"
+import { Button } from "@/components/ui/button"
+import { PreviewPublish } from "@/components/preview-publish"
+import { toast } from "@/components/ui/toast"
 
 const STORAGE_KEY = "monograph-studio-v1"
 
@@ -124,6 +130,31 @@ function getSpacingTopClass(spacing?: ArticleBlock["spacing"]): string {
   return "pt-4"
 }
 
+function BlockSettingsToggleButton() {
+  const { isMobile, open, openMobile, toggleSidebar } = useSidebar()
+  const isExpanded = isMobile ? openMobile : open
+
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      aria-pressed={isExpanded}
+      onClick={toggleSidebar}
+      className="h-9 shrink-0 rounded-full border-border bg-card px-gutter-md font-label text-label-lg whitespace-nowrap shadow-sm hover:bg-muted"
+    >
+      <SlidersHorizontal
+        className={cn(
+          "h-[16px] w-[16px]",
+          isExpanded ? "text-primary" : "text-muted-foreground"
+        )}
+        aria-hidden="true"
+        data-icon="inline-start"
+      />
+      <span className="hidden sm:inline">Block Settings</span>
+    </Button>
+  )
+}
+
 export function MonographApp() {
   const [articles, setArticles] = useState<Article[]>(() =>
     createInitialArticles()
@@ -175,8 +206,6 @@ export function MonographApp() {
   })
 
   const [now, setNow] = useState<number>(() => Date.now())
-  const [toast, setToast] = useState<ToastMessage | null>(null)
-  const toastTimerRef = useRef<number | null>(null)
   const slashInputRef = useRef<HTMLInputElement | null>(null)
   const lastDeletedRef = useRef<{
     articleId: string
@@ -186,13 +215,21 @@ export function MonographApp() {
 
   const showToast = useCallback(
     (text: string, actionLabel?: string, onAction?: () => void) => {
-      if (toastTimerRef.current) {
-        window.clearTimeout(toastTimerRef.current)
-      }
-      setToast({ id: createId("toast"), text, actionLabel, onAction })
-      toastTimerRef.current = window.setTimeout(() => {
-        setToast(null)
-      }, 3600)
+      let id = ""
+      id = toast.add({
+        title: text,
+        timeout: 3600,
+        actionProps:
+          actionLabel && onAction
+            ? {
+                children: actionLabel,
+                onClick: () => {
+                  onAction()
+                  if (id) toast.close(id)
+                },
+              }
+            : undefined,
+      })
     },
     []
   )
@@ -511,7 +548,6 @@ export function MonographApp() {
         )
         setSelectedBlockId(saved.block.id)
         lastDeletedRef.current = null
-        setToast(null)
       })
     },
     [activeArticle, mutateActiveArticle, showToast]
@@ -847,7 +883,7 @@ export function MonographApp() {
     <>
       <AnimatePresence mode="wait">
         {viewMode === "preview" ? (
-          <PagePreviewPublish
+          <PreviewPublish
             key="preview"
             article={activeArticle}
             onBackToEditor={() => setViewMode("editor")}
@@ -862,793 +898,763 @@ export function MonographApp() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.14 }}
-            className="flex min-h-screen flex-col bg-light-surface text-light-on-surface"
+            className="min-h-screen bg-light-surface text-light-on-surface"
           >
-            {/* Floating Header Pills */}
-            <header className="pointer-events-none sticky top-0 z-30 flex w-full flex-wrap items-center justify-between gap-gutter-sm px-gutter-md py-gutter-md lg:px-page-margin">
-              {/* Top-Left Document Pill */}
-              <div className="pointer-events-auto inline-flex max-w-full items-center gap-gutter-sm rounded-full border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-xs shadow-sm">
-                <button
-                  type="button"
-                  onClick={() => setArticlesModalOpen(true)}
-                  aria-label="Back to articles"
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-light-on-surface-variant transition-colors duration-100 hover:bg-light-surface-container-low hover:text-light-on-surface focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:outline-none"
-                >
-                  <ArrowLeft className="h-4.5 w-4.5" aria-hidden="true" />
-                </button>
-                <span className="shrink-0 font-label text-label-lg whitespace-nowrap text-light-on-surface">
-                  Monograph
-                </span>
-                <span
-                  className="hidden text-light-outline-variant sm:inline"
-                  aria-hidden="true"
-                >
-                  /
-                </span>
-                <span className="hidden truncate font-label text-label-sm text-light-on-surface-variant tabular-nums sm:inline">
-                  {draftStatusText}
-                </span>
-              </div>
+            <SidebarProvider
+              defaultOpen
+              open={sidebarOpen}
+              onOpenChange={setSidebarOpen}
+              style={{ "--sidebar-width": "20rem" } as React.CSSProperties}
+              className="min-h-screen bg-light-surface text-light-on-surface"
+            >
+              <SidebarInset className="min-w-0 bg-light-surface text-light-on-surface">
+                {/* Floating Header Pills */}
+                <header className="pointer-events-none sticky top-0 z-30 flex w-full flex-wrap items-center justify-between gap-gutter-sm px-gutter-md py-gutter-md lg:px-page-margin">
+                  {/* Top-Left Document Pill */}
+                  <div className="pointer-events-auto inline-flex max-w-full items-center gap-gutter-sm rounded-full border border-border bg-card px-gutter-md py-gutter-xs shadow-sm">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => setArticlesModalOpen(true)}
+                      aria-label="Back to articles"
+                      className="shrink-0 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                      <ArrowLeft className="h-4.5 w-4.5" aria-hidden="true" />
+                    </Button>
+                    <span className="shrink-0 font-label text-label-lg whitespace-nowrap text-foreground">
+                      Monograph
+                    </span>
+                    <span
+                      className="hidden text-border sm:inline"
+                      aria-hidden="true"
+                    >
+                      /
+                    </span>
+                    <span className="hidden truncate font-label text-label-sm text-muted-foreground tabular-nums sm:inline">
+                      {draftStatusText}
+                    </span>
+                  </div>
 
-              {/* Top-Right Action Pills */}
-              <div className="pointer-events-auto inline-flex shrink-0 items-center gap-gutter-sm">
-                <button
-                  type="button"
-                  aria-pressed={sidebarOpen}
-                  onClick={() => setSidebarOpen((prev) => !prev)}
-                  className="inline-flex shrink-0 items-center gap-gutter-sm rounded-full border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-label text-label-lg whitespace-nowrap text-light-on-surface shadow-sm transition-colors duration-100 hover:bg-light-surface-container-low focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:outline-none"
-                >
-                  <SlidersHorizontal
-                    className={cn(
-                      "h-[16px] w-[16px]",
-                      sidebarOpen
-                        ? "text-light-primary"
-                        : "text-light-on-surface-variant"
-                    )}
-                    aria-hidden="true"
-                  />
-                  <span className="hidden sm:inline">Block Settings</span>
-                </button>
+                  {/* Top-Right Action Pills */}
+                  <div className="pointer-events-auto inline-flex shrink-0 items-center gap-gutter-sm">
+                    <BlockSettingsToggleButton />
 
-                <button
-                  type="button"
-                  onClick={() => setViewMode("preview")}
-                  className="inline-flex shrink-0 items-center gap-gutter-sm rounded-full border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-label text-label-lg whitespace-nowrap text-light-on-surface shadow-sm transition-colors duration-100 hover:bg-light-surface-container-low focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:outline-none"
-                >
-                  <Eye className="h-4.25 w-4.25" aria-hidden="true" />
-                  <span>Preview</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handlePublish}
-                  className="inline-flex shrink-0 items-center justify-center rounded-full bg-light-primary px-gutter-md py-gutter-sm font-label text-label-lg whitespace-nowrap text-light-on-primary shadow-sm transition-colors duration-100 hover:bg-light-primary-container focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:outline-none"
-                >
-                  {activeArticle.status === "published"
-                    ? "Published"
-                    : "Publish Article"}
-                </button>
-              </div>
-            </header>
-
-            {/* Editor Workspace: Canvas + Block Settings Sidebar */}
-            <div className="flex flex-1 flex-col items-stretch lg:flex-row">
-              {/* Focused Article Canvas */}
-              <main className="min-w-0 flex-1">
-                <div className="mx-auto w-full max-w-3xl px-gutter-md pt-section pb-32 sm:px-page-margin">
-                  <article
-                    id="editor-blocks"
-                    className="flex flex-col gap-gutter-md"
-                  >
-                    {/* Article Metadata Eyebrow */}
-                    <div className="flex flex-wrap items-center gap-gutter-sm pl-10">
-                      <span className="font-label text-label-md text-light-secondary">
-                        {activeArticle.issueLabel}
-                      </span>
-                      <span
-                        className="text-light-outline-variant"
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setViewMode("preview")}
+                      className="h-9 shrink-0 rounded-full border-border bg-card px-gutter-md font-label text-label-lg whitespace-nowrap shadow-sm hover:bg-muted"
+                    >
+                      <Eye
+                        className="h-4.25 w-4.25"
                         aria-hidden="true"
-                      >
-                        ·
-                      </span>
-                      <span className="font-label text-label-sm text-light-on-surface-variant tabular-nums">
-                        {readTime} min read
-                      </span>
-                    </div>
+                        data-icon="inline-start"
+                      />
+                      <span>Preview</span>
+                    </Button>
 
-                    {/* Editable Article Blocks */}
-                    {activeArticle.blocks.map((block, index) => {
-                      const isSelected = selectedBlockId === block.id
-                      const isDropTarget =
-                        dragOverBlockId === block.id &&
-                        draggedBlockId !== block.id
-                      const surfaceClass = getBlockSurfaceClass(block.surface)
-                      const alignClass = getBlockAlignClass(block.alignment)
-                      const spacingClass =
-                        index === 0 ? "" : getSpacingTopClass(block.spacing)
-                      const measureStyle =
-                        block.type === "paragraph" &&
-                        block.alignment !== "center"
-                          ? { maxWidth: block.measure ?? "65ch" }
-                          : undefined
+                    <Button
+                      type="button"
+                      onClick={handlePublish}
+                      className="h-9 shrink-0 rounded-full bg-primary px-gutter-md font-label text-label-lg whitespace-nowrap text-primary-foreground shadow-sm hover:bg-light-primary-container"
+                    >
+                      {activeArticle.status === "published"
+                        ? "Published"
+                        : "Publish Article"}
+                    </Button>
+                  </div>
+                </header>
 
-                      return (
-                        <div
-                          key={block.id}
-                          data-block-id={block.id}
-                          data-block={block.type}
-                          draggable={block.type !== "title"}
-                          onDragStart={() => setDraggedBlockId(block.id)}
-                          onDragOver={(e) => {
-                            e.preventDefault()
-                            if (draggedBlockId && draggedBlockId !== block.id) {
-                              setDragOverBlockId(block.id)
-                            }
-                          }}
-                          onDragLeave={() => {
-                            if (dragOverBlockId === block.id) {
-                              setDragOverBlockId(null)
-                            }
-                          }}
-                          onDrop={(e) => {
-                            e.preventDefault()
-                            if (draggedBlockId) {
-                              handleReorderBlocks(draggedBlockId, block.id)
-                            }
-                            setDraggedBlockId(null)
-                            setDragOverBlockId(null)
-                          }}
-                          onDragEnd={() => {
-                            setDraggedBlockId(null)
-                            setDragOverBlockId(null)
-                          }}
-                          onClick={() => {
-                            setSelectedBlockId(block.id)
-                          }}
-                          className={cn(
-                            "group relative flex items-start gap-gutter-sm transition-opacity duration-100",
-                            spacingClass,
-                            draggedBlockId === block.id && "opacity-50",
-                            isDropTarget &&
-                              'before:absolute before:-top-1 before:right-0 before:left-10 before:h-0.5 before:rounded-full before:bg-light-primary before:content-[""]'
-                          )}
+                {/* Focused Article Canvas */}
+                <div className="min-w-0 flex-1">
+                  <div className="mx-auto w-full max-w-3xl px-gutter-md pt-section pb-32 sm:px-page-margin">
+                    <article
+                      id="editor-blocks"
+                      className="flex flex-col gap-gutter-md"
+                    >
+                      {/* Article Metadata Eyebrow */}
+                      <div className="flex flex-wrap items-center gap-gutter-sm pl-10">
+                        <span className="font-label text-label-md text-light-secondary">
+                          {activeArticle.issueLabel}
+                        </span>
+                        <span
+                          className="text-light-outline-variant"
+                          aria-hidden="true"
                         >
-                          {/* Left-Gutter Drag Handle */}
+                          ·
+                        </span>
+                        <span className="font-label text-label-sm text-light-on-surface-variant tabular-nums">
+                          {readTime} min read
+                        </span>
+                      </div>
+
+                      {/* Editable Article Blocks */}
+                      {activeArticle.blocks.map((block, index) => {
+                        const isSelected = selectedBlockId === block.id
+                        const isDropTarget =
+                          dragOverBlockId === block.id &&
+                          draggedBlockId !== block.id
+                        const surfaceClass = getBlockSurfaceClass(block.surface)
+                        const alignClass = getBlockAlignClass(block.alignment)
+                        const spacingClass =
+                          index === 0 ? "" : getSpacingTopClass(block.spacing)
+                        const measureStyle =
+                          block.type === "paragraph" &&
+                          block.alignment !== "center"
+                            ? { maxWidth: block.measure ?? "65ch" }
+                            : undefined
+
+                        return (
                           <div
+                            key={block.id}
+                            data-block-id={block.id}
+                            data-block={block.type}
+                            draggable={block.type !== "title"}
+                            onDragStart={() => setDraggedBlockId(block.id)}
+                            onDragOver={(e) => {
+                              e.preventDefault()
+                              if (
+                                draggedBlockId &&
+                                draggedBlockId !== block.id
+                              ) {
+                                setDragOverBlockId(block.id)
+                              }
+                            }}
+                            onDragLeave={() => {
+                              if (dragOverBlockId === block.id) {
+                                setDragOverBlockId(null)
+                              }
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault()
+                              if (draggedBlockId) {
+                                handleReorderBlocks(draggedBlockId, block.id)
+                              }
+                              setDraggedBlockId(null)
+                              setDragOverBlockId(null)
+                            }}
+                            onDragEnd={() => {
+                              setDraggedBlockId(null)
+                              setDragOverBlockId(null)
+                            }}
+                            onClick={() => {
+                              setSelectedBlockId(block.id)
+                            }}
                             className={cn(
-                              "flex w-8 shrink-0 items-center justify-end pt-gutter-xs transition-opacity duration-100",
-                              isSelected
-                                ? "opacity-70 group-hover:opacity-100"
-                                : "opacity-0 group-hover:opacity-100"
+                              "group relative flex items-start gap-gutter-sm transition-opacity duration-100",
+                              spacingClass,
+                              draggedBlockId === block.id && "opacity-50",
+                              isDropTarget &&
+                                'before:absolute before:-top-1 before:right-0 before:left-10 before:h-0.5 before:rounded-full before:bg-light-primary before:content-[""]'
                             )}
                           >
-                            <button
-                              type="button"
-                              aria-label={`Drag ${block.type} block`}
-                              className="inline-flex h-6 w-6 cursor-grab items-center justify-center rounded-sm text-light-on-surface-variant hover:bg-light-surface-container-low active:cursor-grabbing"
+                            {/* Left-Gutter Drag Handle */}
+                            <div
+                              className={cn(
+                                "flex w-8 shrink-0 items-center justify-end pt-gutter-xs transition-opacity duration-100",
+                                isSelected
+                                  ? "opacity-70 group-hover:opacity-100"
+                                  : "opacity-0 group-hover:opacity-100"
+                              )}
                             >
-                              <GripVertical
-                                className="h-4 w-4"
-                                aria-hidden="true"
-                              />
-                            </button>
-                          </div>
+                              <button
+                                type="button"
+                                aria-label={`Drag ${block.type} block`}
+                                className="inline-flex h-6 w-6 cursor-grab items-center justify-center rounded-sm text-light-on-surface-variant hover:bg-light-surface-container-low active:cursor-grabbing"
+                              >
+                                <GripVertical
+                                  className="h-4 w-4"
+                                  aria-hidden="true"
+                                />
+                              </button>
+                            </div>
 
-                          {/* Block Body */}
-                          <div className="relative min-w-0 flex-1">
-                            {block.type === "title" && (
-                              <EditableBlockContent
-                                id={block.id}
-                                tag="h1"
-                                html={block.content}
-                                plainTextOnly
-                                onChange={(val) =>
-                                  handleUpdateBlock(block.id, { content: val })
-                                }
-                                onFocus={() => setSelectedBlockId(block.id)}
-                                className={cn(
-                                  "font-display text-display-lg-mobile text-balance text-light-on-surface sm:text-display-lg",
-                                  alignClass
-                                )}
-                              />
-                            )}
+                            {/* Block Body */}
+                            <div className="relative min-w-0 flex-1">
+                              {block.type === "title" && (
+                                <EditableBlockContent
+                                  id={block.id}
+                                  tag="h1"
+                                  html={block.content}
+                                  plainTextOnly
+                                  onChange={(val) =>
+                                    handleUpdateBlock(block.id, {
+                                      content: val,
+                                    })
+                                  }
+                                  onFocus={() => setSelectedBlockId(block.id)}
+                                  className={cn(
+                                    "font-display text-display-lg-mobile text-balance text-light-on-surface sm:text-display-lg",
+                                    alignClass
+                                  )}
+                                />
+                              )}
 
-                            {block.type === "subtitle" && (
-                              <EditableBlockContent
-                                id={block.id}
-                                tag="p"
-                                html={block.content}
-                                plainTextOnly
-                                onChange={(val) =>
-                                  handleUpdateBlock(block.id, { content: val })
-                                }
-                                onFocus={() => setSelectedBlockId(block.id)}
-                                className={cn(
-                                  "font-headline text-headline-md text-pretty text-light-on-surface-variant",
-                                  alignClass
-                                )}
-                              />
-                            )}
+                              {block.type === "subtitle" && (
+                                <EditableBlockContent
+                                  id={block.id}
+                                  tag="p"
+                                  html={block.content}
+                                  plainTextOnly
+                                  onChange={(val) =>
+                                    handleUpdateBlock(block.id, {
+                                      content: val,
+                                    })
+                                  }
+                                  onFocus={() => setSelectedBlockId(block.id)}
+                                  className={cn(
+                                    "font-headline text-headline-md text-pretty text-light-on-surface-variant",
+                                    alignClass
+                                  )}
+                                />
+                              )}
 
-                            {block.type === "image" && (
-                              <figure className="flex flex-col gap-gutter-xs py-gutter-xs">
-                                <div className="group/img relative overflow-hidden rounded border border-light-outline-variant bg-light-surface-container-low">
-                                  <EditorialImage
-                                    src={
-                                      block.imageSrc ??
-                                      "/images/kyoto-desk-study.jpg"
+                              {block.type === "image" && (
+                                <figure className="flex flex-col gap-gutter-xs py-gutter-xs">
+                                  <div className="group/img relative overflow-hidden rounded border border-light-outline-variant bg-light-surface-container-low">
+                                    <EditorialImage
+                                      src={
+                                        block.imageSrc ??
+                                        "/images/kyoto-desk-study.jpg"
+                                      }
+                                      alt={
+                                        block.imageAlt ?? "Editorial photograph"
+                                      }
+                                      aspectClassName="aspect-video"
+                                      priority={index <= 3}
+                                      sizes="(max-width: 768px) 100vw, 720px"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        setSelectedBlockId(block.id)
+                                        setMediaModalState({
+                                          open: true,
+                                          mode: "replace",
+                                          targetBlockId: block.id,
+                                          initialSrc: block.imageSrc,
+                                        })
+                                      }}
+                                      className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant bg-light-surface-container-lowest/95 px-3 py-1.5 font-label text-label-sm text-light-on-surface opacity-0 shadow-sm transition-opacity duration-150 group-hover/img:opacity-100 hover:bg-light-surface-container-lowest focus-visible:opacity-100"
+                                    >
+                                      <ImageIcon
+                                        className="h-3.5 w-3.5 text-light-primary"
+                                        aria-hidden="true"
+                                      />
+                                      <span>Replace image</span>
+                                    </button>
+                                  </div>
+                                  <EditableBlockContent
+                                    id={`${block.id}-caption`}
+                                    tag="figcaption"
+                                    html={block.imageCaption ?? ""}
+                                    plainTextOnly
+                                    placeholder="Add a caption…"
+                                    onChange={(val) =>
+                                      handleUpdateBlock(block.id, {
+                                        imageCaption: val,
+                                      })
                                     }
-                                    alt={
-                                      block.imageAlt ?? "Editorial photograph"
+                                    onFocus={() => setSelectedBlockId(block.id)}
+                                    className={cn(
+                                      "pt-gutter-xs font-label text-label-sm text-light-on-surface-variant",
+                                      alignClass
+                                    )}
+                                  />
+                                </figure>
+                              )}
+
+                              {block.type === "paragraph" && (
+                                <div
+                                  style={measureStyle}
+                                  className={cn(
+                                    surfaceClass,
+                                    block.alignment === "center" && "mx-auto"
+                                  )}
+                                >
+                                  <EditableBlockContent
+                                    id={block.id}
+                                    tag="p"
+                                    html={block.content}
+                                    onChange={(val) =>
+                                      handleUpdateBlock(block.id, {
+                                        content: val,
+                                      })
                                     }
-                                    aspectClassName="aspect-video"
-                                    priority={index <= 3}
-                                    sizes="(max-width: 768px) 100vw, 720px"
+                                    onFocus={() => {
+                                      setSelectedBlockId(block.id)
+                                    }}
+                                    className={cn(
+                                      "font-body text-body-lg text-pretty text-light-on-surface",
+                                      alignClass
+                                    )}
+                                  />
+                                </div>
+                              )}
+
+                              {block.type === "heading" && (
+                                <div className={surfaceClass}>
+                                  <EditableBlockContent
+                                    id={block.id}
+                                    tag="h2"
+                                    html={block.content}
+                                    onChange={(val) =>
+                                      handleUpdateBlock(block.id, {
+                                        content: val,
+                                      })
+                                    }
+                                    onFocus={() => {
+                                      setSelectedBlockId(block.id)
+                                    }}
+                                    className={cn(
+                                      "font-headline text-headline-lg text-balance text-light-on-surface",
+                                      alignClass
+                                    )}
+                                  />
+                                </div>
+                              )}
+
+                              {block.type === "quote" && (
+                                <blockquote
+                                  className={cn(
+                                    "flex flex-col gap-gutter-xs",
+                                    block.accentRule !== false
+                                      ? "border-l-2 border-light-primary pl-gutter-lg"
+                                      : "pl-2",
+                                    surfaceClass,
+                                    alignClass
+                                  )}
+                                >
+                                  <EditableBlockContent
+                                    id={block.id}
+                                    tag="p"
+                                    html={block.content}
+                                    onChange={(val) =>
+                                      handleUpdateBlock(block.id, {
+                                        content: val,
+                                      })
+                                    }
+                                    onFocus={() => {
+                                      setSelectedBlockId(block.id)
+                                    }}
+                                    className="font-headline text-headline-md text-pretty text-light-on-surface italic"
+                                  />
+                                  <EditableBlockContent
+                                    id={`${block.id}-attr`}
+                                    tag="footer"
+                                    html={block.attribution ?? ""}
+                                    plainTextOnly
+                                    placeholder="— Attribution"
+                                    onChange={(val) =>
+                                      handleUpdateBlock(block.id, {
+                                        attribution: val,
+                                      })
+                                    }
+                                    onFocus={() => setSelectedBlockId(block.id)}
+                                    className="font-label text-label-md text-light-on-surface-variant"
+                                  />
+                                </blockquote>
+                              )}
+
+                              {block.type === "callout" && (
+                                <div
+                                  role="note"
+                                  className={cn(
+                                    "flex w-full items-start gap-gutter-md rounded border border-light-outline-variant p-gutter-md text-light-on-surface",
+                                    block.surface === "blush"
+                                      ? "bg-light-surface-variant/70"
+                                      : block.surface === "paper"
+                                        ? "bg-light-surface"
+                                        : "bg-light-surface-container-low",
+                                    alignClass
+                                  )}
+                                >
+                                  <Info
+                                    className="mt-0.5 h-5 w-5 shrink-0 text-light-secondary"
+                                    aria-hidden="true"
+                                  />
+                                  <EditableBlockContent
+                                    id={block.id}
+                                    tag="span"
+                                    html={block.content}
+                                    onChange={(val) =>
+                                      handleUpdateBlock(block.id, {
+                                        content: val,
+                                      })
+                                    }
+                                    onFocus={() => {
+                                      setSelectedBlockId(block.id)
+                                    }}
+                                    className="flex-1 font-body text-body-md text-light-on-surface"
                                   />
                                   <button
                                     type="button"
+                                    aria-label="Dismiss callout"
                                     onClick={(e) => {
                                       e.stopPropagation()
-                                      setSelectedBlockId(block.id)
-                                      setMediaModalState({
-                                        open: true,
-                                        mode: "replace",
-                                        targetBlockId: block.id,
-                                        initialSrc: block.imageSrc,
-                                      })
+                                      handleDeleteBlock(block.id)
                                     }}
-                                    className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant bg-light-surface-container-lowest/95 px-3 py-1.5 font-label text-label-sm text-light-on-surface opacity-0 shadow-sm transition-opacity duration-150 group-hover/img:opacity-100 hover:bg-light-surface-container-lowest focus-visible:opacity-100"
+                                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface"
                                   >
-                                    <ImageIcon
-                                      className="h-3.5 w-3.5 text-light-primary"
-                                      aria-hidden="true"
-                                    />
-                                    <span>Replace image</span>
+                                    <X className="h-4 w-4" aria-hidden="true" />
                                   </button>
                                 </div>
-                                <EditableBlockContent
-                                  id={`${block.id}-caption`}
-                                  tag="figcaption"
-                                  html={block.imageCaption ?? ""}
-                                  plainTextOnly
-                                  placeholder="Add a caption…"
-                                  onChange={(val) =>
-                                    handleUpdateBlock(block.id, {
-                                      imageCaption: val,
-                                    })
-                                  }
-                                  onFocus={() => setSelectedBlockId(block.id)}
+                              )}
+
+                              {block.type === "list" && (
+                                <ul
                                   className={cn(
-                                    "pt-gutter-xs font-label text-label-sm text-light-on-surface-variant",
+                                    "flex list-disc flex-col gap-gutter-sm pl-gutter-md marker:text-light-primary",
+                                    surfaceClass,
                                     alignClass
                                   )}
-                                />
-                              </figure>
-                            )}
-
-                            {block.type === "paragraph" && (
-                              <div
-                                style={measureStyle}
-                                className={cn(
-                                  surfaceClass,
-                                  block.alignment === "center" && "mx-auto"
-                                )}
-                              >
-                                <EditableBlockContent
-                                  id={block.id}
-                                  tag="p"
-                                  html={block.content}
-                                  onChange={(val) =>
-                                    handleUpdateBlock(block.id, {
-                                      content: val,
-                                    })
-                                  }
-                                  onFocus={() => {
-                                    setSelectedBlockId(block.id)
-                                  }}
-                                  className={cn(
-                                    "font-body text-body-lg text-pretty text-light-on-surface",
-                                    alignClass
-                                  )}
-                                />
-                              </div>
-                            )}
-
-                            {block.type === "heading" && (
-                              <div className={surfaceClass}>
-                                <EditableBlockContent
-                                  id={block.id}
-                                  tag="h2"
-                                  html={block.content}
-                                  onChange={(val) =>
-                                    handleUpdateBlock(block.id, {
-                                      content: val,
-                                    })
-                                  }
-                                  onFocus={() => {
-                                    setSelectedBlockId(block.id)
-                                  }}
-                                  className={cn(
-                                    "font-headline text-headline-lg text-balance text-light-on-surface",
-                                    alignClass
-                                  )}
-                                />
-                              </div>
-                            )}
-
-                            {block.type === "quote" && (
-                              <blockquote
-                                className={cn(
-                                  "flex flex-col gap-gutter-xs",
-                                  block.accentRule !== false
-                                    ? "border-l-2 border-light-primary pl-gutter-lg"
-                                    : "pl-2",
-                                  surfaceClass,
-                                  alignClass
-                                )}
-                              >
-                                <EditableBlockContent
-                                  id={block.id}
-                                  tag="p"
-                                  html={block.content}
-                                  onChange={(val) =>
-                                    handleUpdateBlock(block.id, {
-                                      content: val,
-                                    })
-                                  }
-                                  onFocus={() => {
-                                    setSelectedBlockId(block.id)
-                                  }}
-                                  className="font-headline text-headline-md text-pretty text-light-on-surface italic"
-                                />
-                                <EditableBlockContent
-                                  id={`${block.id}-attr`}
-                                  tag="footer"
-                                  html={block.attribution ?? ""}
-                                  plainTextOnly
-                                  placeholder="— Attribution"
-                                  onChange={(val) =>
-                                    handleUpdateBlock(block.id, {
-                                      attribution: val,
-                                    })
-                                  }
-                                  onFocus={() => setSelectedBlockId(block.id)}
-                                  className="font-label text-label-md text-light-on-surface-variant"
-                                />
-                              </blockquote>
-                            )}
-
-                            {block.type === "callout" && (
-                              <div
-                                role="note"
-                                className={cn(
-                                  "flex w-full items-start gap-gutter-md rounded border border-light-outline-variant p-gutter-md text-light-on-surface",
-                                  block.surface === "blush"
-                                    ? "bg-light-surface-variant/70"
-                                    : block.surface === "paper"
-                                      ? "bg-light-surface"
-                                      : "bg-light-surface-container-low",
-                                  alignClass
-                                )}
-                              >
-                                <Info
-                                  className="mt-0.5 h-5 w-5 shrink-0 text-light-secondary"
-                                  aria-hidden="true"
-                                />
-                                <EditableBlockContent
-                                  id={block.id}
-                                  tag="span"
-                                  html={block.content}
-                                  onChange={(val) =>
-                                    handleUpdateBlock(block.id, {
-                                      content: val,
-                                    })
-                                  }
-                                  onFocus={() => {
-                                    setSelectedBlockId(block.id)
-                                  }}
-                                  className="flex-1 font-body text-body-md text-light-on-surface"
-                                />
-                                <button
-                                  type="button"
-                                  aria-label="Dismiss callout"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    handleDeleteBlock(block.id)
-                                  }}
-                                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface"
                                 >
-                                  <X className="h-4 w-4" aria-hidden="true" />
-                                </button>
-                              </div>
-                            )}
-
-                            {block.type === "list" && (
-                              <ul
-                                className={cn(
-                                  "flex list-disc flex-col gap-gutter-sm pl-gutter-md marker:text-light-primary",
-                                  surfaceClass,
-                                  alignClass
-                                )}
-                              >
-                                {(block.items ?? []).map((item, itemIdx) => (
-                                  <li key={`${block.id}-li-${itemIdx}`}>
-                                    <EditableBlockContent
-                                      id={`${block.id}-li-${itemIdx}`}
-                                      tag="span"
-                                      html={item}
-                                      onChange={(val) => {
-                                        const nextItems = [
-                                          ...(block.items ?? []),
-                                        ]
-                                        nextItems[itemIdx] = val
-                                        handleUpdateBlock(block.id, {
-                                          items: nextItems,
-                                        })
-                                      }}
-                                      onFocus={() =>
-                                        setSelectedBlockId(block.id)
-                                      }
-                                      onKeyDown={(e) => {
-                                        if (e.key === "Enter" && !e.shiftKey) {
-                                          e.preventDefault()
+                                  {(block.items ?? []).map((item, itemIdx) => (
+                                    <li key={`${block.id}-li-${itemIdx}`}>
+                                      <EditableBlockContent
+                                        id={`${block.id}-li-${itemIdx}`}
+                                        tag="span"
+                                        html={item}
+                                        onChange={(val) => {
                                           const nextItems = [
                                             ...(block.items ?? []),
                                           ]
-                                          nextItems.splice(itemIdx + 1, 0, "")
+                                          nextItems[itemIdx] = val
                                           handleUpdateBlock(block.id, {
                                             items: nextItems,
                                           })
-                                        } else if (
-                                          e.key === "Backspace" &&
-                                          stripHtml(item) === "" &&
-                                          (block.items?.length ?? 0) > 1
-                                        ) {
-                                          e.preventDefault()
-                                          const nextItems = (
-                                            block.items ?? []
-                                          ).filter((_, i) => i !== itemIdx)
-                                          handleUpdateBlock(block.id, {
-                                            items: nextItems,
-                                          })
+                                        }}
+                                        onFocus={() =>
+                                          setSelectedBlockId(block.id)
                                         }
-                                      }}
-                                      className="font-body text-body-lg text-light-on-surface"
-                                    />
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
+                                        onKeyDown={(e) => {
+                                          if (
+                                            e.key === "Enter" &&
+                                            !e.shiftKey
+                                          ) {
+                                            e.preventDefault()
+                                            const nextItems = [
+                                              ...(block.items ?? []),
+                                            ]
+                                            nextItems.splice(itemIdx + 1, 0, "")
+                                            handleUpdateBlock(block.id, {
+                                              items: nextItems,
+                                            })
+                                          } else if (
+                                            e.key === "Backspace" &&
+                                            stripHtml(item) === "" &&
+                                            (block.items?.length ?? 0) > 1
+                                          ) {
+                                            e.preventDefault()
+                                            const nextItems = (
+                                              block.items ?? []
+                                            ).filter((_, i) => i !== itemIdx)
+                                            handleUpdateBlock(block.id, {
+                                              items: nextItems,
+                                            })
+                                          }
+                                        }}
+                                        className="font-body text-body-lg text-light-on-surface"
+                                      />
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
 
-                            {block.type === "code" && (
-                              <pre className="overflow-x-auto rounded border border-light-outline-variant bg-light-surface-container p-gutter-md">
-                                <EditableBlockContent
-                                  id={block.id}
-                                  tag="code"
-                                  html={block.content}
-                                  plainTextOnly
-                                  onChange={(val) =>
-                                    handleUpdateBlock(block.id, {
-                                      content: val,
-                                    })
-                                  }
-                                  onFocus={() => setSelectedBlockId(block.id)}
-                                  className="block font-code text-code-md whitespace-pre text-light-on-surface"
-                                />
-                              </pre>
-                            )}
+                              {block.type === "code" && (
+                                <pre className="overflow-x-auto rounded border border-light-outline-variant bg-light-surface-container p-gutter-md">
+                                  <EditableBlockContent
+                                    id={block.id}
+                                    tag="code"
+                                    html={block.content}
+                                    plainTextOnly
+                                    onChange={(val) =>
+                                      handleUpdateBlock(block.id, {
+                                        content: val,
+                                      })
+                                    }
+                                    onFocus={() => setSelectedBlockId(block.id)}
+                                    className="block font-code text-code-md whitespace-pre text-light-on-surface"
+                                  />
+                                </pre>
+                              )}
 
-                            {block.type === "divider" && (
-                              <div className="py-gutter-sm">
-                                <hr className="border-t border-light-outline-variant" />
-                              </div>
-                            )}
+                              {block.type === "divider" && (
+                                <div className="py-gutter-sm">
+                                  <hr className="border-t border-light-outline-variant" />
+                                </div>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      )
-                    })}
+                        )
+                      })}
 
-                    {/* Active Block with Slash Command Trigger & Open Block Picker Popover */}
-                    <div
-                      id="active-slash-block"
-                      className="relative flex items-start gap-gutter-sm pt-gutter-xs"
-                    >
-                      <div className="flex w-8 shrink-0 items-center justify-end pt-1">
-                        <button
-                          type="button"
-                          aria-label="Insert block"
-                          aria-haspopup="true"
-                          aria-expanded={slashMenuOpen}
-                          aria-controls="slash-command-menu"
-                          onClick={() => {
-                            setSlashMenuOpen((prev) => !prev)
-                            if (!slashMenuOpen) {
-                              window.setTimeout(
-                                () => slashInputRef.current?.focus(),
-                                20
-                              )
-                            }
-                          }}
-                          className="inline-flex h-7 w-7 items-center justify-center rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-primary transition-colors duration-100 hover:bg-light-surface-container-low focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:outline-none"
-                        >
-                          <Plus className="h-4.5 w-4.5" aria-hidden="true" />
-                        </button>
-                      </div>
-
-                      <div className="relative min-w-0 flex-1">
-                        {/* Active Slash Input Line */}
-                        <div className="flex items-center gap-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-low px-gutter-sm py-gutter-xs focus-within:border-light-primary">
-                          <span className="font-code text-code-md text-light-primary select-none">
-                            /
-                          </span>
-                          <input
-                            ref={slashInputRef}
-                            type="text"
-                            value={slashFilter}
-                            onFocus={() => setSlashMenuOpen(true)}
-                            onChange={(e) => {
-                              setSlashFilter(e.target.value)
-                              setHighlightedSlashIndex(0)
-                              setSlashMenuOpen(true)
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === "ArrowDown") {
-                                e.preventDefault()
-                                setHighlightedSlashIndex((prev) =>
-                                  Math.min(slashEntries.length - 1, prev + 1)
-                                )
-                              } else if (e.key === "ArrowUp") {
-                                e.preventDefault()
-                                setHighlightedSlashIndex((prev) =>
-                                  Math.max(0, prev - 1)
-                                )
-                              } else if (
-                                e.key === "Enter" &&
-                                slashEntries[highlightedSlashIndex]
-                              ) {
-                                e.preventDefault()
-                                handleInsertBlock(
-                                  slashEntries[highlightedSlashIndex].type
-                                )
-                              } else if (e.key === "Escape") {
-                                setSlashMenuOpen(false)
-                              }
-                            }}
-                            placeholder="Type to filter blocks, or choose below…"
-                            aria-label="Filter slash command blocks"
-                            className="w-full border-0 bg-transparent p-0 font-body text-body-lg text-light-on-surface placeholder:text-light-on-surface-variant focus:ring-0 focus:outline-none"
-                          />
+                      {/* Active Block with Slash Command Trigger & Open Block Picker Popover */}
+                      <div
+                        id="active-slash-block"
+                        className="relative flex items-start gap-gutter-sm pt-gutter-xs"
+                      >
+                        <div className="flex w-8 shrink-0 items-center justify-end pt-1">
                           <button
                             type="button"
-                            onClick={() => setBlockModalOpen(true)}
-                            title="Open full block picker (⌘/)"
-                            className="inline-flex shrink-0 items-center gap-1 rounded-sm px-2 py-0.5 font-label text-label-sm whitespace-nowrap text-light-on-surface-variant transition-colors hover:bg-light-surface-container hover:text-light-on-surface"
+                            aria-label="Insert block"
+                            aria-haspopup="true"
+                            aria-expanded={slashMenuOpen}
+                            aria-controls="slash-command-menu"
+                            onClick={() => {
+                              setSlashMenuOpen((prev) => !prev)
+                              if (!slashMenuOpen) {
+                                window.setTimeout(
+                                  () => slashInputRef.current?.focus(),
+                                  20
+                                )
+                              }
+                            }}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-primary transition-colors duration-100 hover:bg-light-surface-container-low focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:outline-none"
                           >
-                            <LayoutGrid
-                              className="h-3.5 w-3.5"
-                              aria-hidden="true"
-                            />
-                            <span className="hidden sm:inline">All blocks</span>
+                            <Plus className="h-4.5 w-4.5" aria-hidden="true" />
                           </button>
                         </div>
 
-                        {/* Open Slash-Command Menu */}
-                        <AnimatePresence>
-                          {slashMenuOpen && (
-                            <motion.div
-                              initial={{ opacity: 0, y: -4 }}
-                              animate={{ opacity: 1, y: 0 }}
-                              exit={{ opacity: 0, y: -4 }}
-                              transition={{
-                                duration: 0.14,
-                                ease: [0.2, 0, 0, 1],
+                        <div className="relative min-w-0 flex-1">
+                          {/* Active Slash Input Line */}
+                          <div className="flex items-center gap-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-low px-gutter-sm py-gutter-xs focus-within:border-light-primary">
+                            <span className="font-code text-code-md text-light-primary select-none">
+                              /
+                            </span>
+                            <input
+                              ref={slashInputRef}
+                              type="text"
+                              value={slashFilter}
+                              onFocus={() => setSlashMenuOpen(true)}
+                              onChange={(e) => {
+                                setSlashFilter(e.target.value)
+                                setHighlightedSlashIndex(0)
+                                setSlashMenuOpen(true)
                               }}
-                              className="relative mt-gutter-sm"
+                              onKeyDown={(e) => {
+                                if (e.key === "ArrowDown") {
+                                  e.preventDefault()
+                                  setHighlightedSlashIndex((prev) =>
+                                    Math.min(slashEntries.length - 1, prev + 1)
+                                  )
+                                } else if (e.key === "ArrowUp") {
+                                  e.preventDefault()
+                                  setHighlightedSlashIndex((prev) =>
+                                    Math.max(0, prev - 1)
+                                  )
+                                } else if (
+                                  e.key === "Enter" &&
+                                  slashEntries[highlightedSlashIndex]
+                                ) {
+                                  e.preventDefault()
+                                  handleInsertBlock(
+                                    slashEntries[highlightedSlashIndex].type
+                                  )
+                                } else if (e.key === "Escape") {
+                                  setSlashMenuOpen(false)
+                                }
+                              }}
+                              placeholder="Type to filter blocks, or choose below…"
+                              aria-label="Filter slash command blocks"
+                              className="w-full border-0 bg-transparent p-0 font-body text-body-lg text-light-on-surface placeholder:text-light-on-surface-variant focus:ring-0 focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setBlockModalOpen(true)}
+                              title="Open full block picker (⌘/)"
+                              className="inline-flex shrink-0 items-center gap-1 rounded-sm px-2 py-0.5 font-label text-label-sm whitespace-nowrap text-light-on-surface-variant transition-colors hover:bg-light-surface-container hover:text-light-on-surface"
                             >
-                              <ul
-                                role="menu"
-                                id="slash-command-menu"
-                                aria-label="Insert block type"
-                                className="flex w-full flex-col gap-gutter-xs rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-gutter-xs shadow-md sm:w-80"
+                              <LayoutGrid
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
+                              <span className="hidden sm:inline">
+                                All blocks
+                              </span>
+                            </button>
+                          </div>
+
+                          {/* Open Slash-Command Menu */}
+                          <AnimatePresence>
+                            {slashMenuOpen && (
+                              <motion.div
+                                initial={{ opacity: 0, y: -4 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0, y: -4 }}
+                                transition={{
+                                  duration: 0.14,
+                                  ease: [0.2, 0, 0, 1],
+                                }}
+                                className="relative mt-gutter-sm"
                               >
-                                <li
-                                  role="presentation"
-                                  className="flex items-center justify-between px-gutter-sm pt-gutter-xs"
+                                <ul
+                                  role="menu"
+                                  id="slash-command-menu"
+                                  aria-label="Insert block type"
+                                  className="flex w-full flex-col gap-gutter-xs rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-gutter-xs shadow-md sm:w-80"
                                 >
-                                  <span className="font-label text-label-sm text-light-on-surface-variant">
-                                    Insert block
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setSlashMenuOpen(false)
-                                      setBlockModalOpen(true)
-                                    }}
-                                    className="font-code text-[11px] text-light-secondary transition-colors hover:text-light-primary"
+                                  <li
+                                    role="presentation"
+                                    className="flex items-center justify-between px-gutter-sm pt-gutter-xs"
                                   >
-                                    Browse ⌘/
-                                  </button>
-                                </li>
-
-                                {slashEntries.length === 0 ? (
-                                  <li className="px-gutter-sm py-3 font-label text-label-sm text-light-on-surface-variant">
-                                    No blocks match &ldquo;{slashFilter}&rdquo;
+                                    <span className="font-label text-label-sm text-light-on-surface-variant">
+                                      Insert block
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSlashMenuOpen(false)
+                                        setBlockModalOpen(true)
+                                      }}
+                                      className="font-code text-[11px] text-light-secondary transition-colors hover:text-light-primary"
+                                    >
+                                      Browse ⌘/
+                                    </button>
                                   </li>
-                                ) : (
-                                  slashEntries.map((entry, idx) => {
-                                    const Icon = getSlashIcon(entry.type)
-                                    const isHighlighted =
-                                      idx === highlightedSlashIndex
-                                    return (
-                                      <li key={entry.type} role="none">
-                                        {entry.type === "divider" &&
-                                          idx > 0 && (
-                                            <div
-                                              role="separator"
-                                              className="my-gutter-xs border-t border-light-outline-variant"
-                                            />
-                                          )}
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          onMouseEnter={() =>
-                                            setHighlightedSlashIndex(idx)
-                                          }
-                                          onClick={() =>
-                                            handleInsertBlock(entry.type)
-                                          }
-                                          className={cn(
-                                            "flex w-full items-center justify-between rounded-sm px-gutter-sm py-gutter-xs text-left transition-colors duration-100",
-                                            isHighlighted
-                                              ? "bg-light-surface-container-low text-light-on-surface"
-                                              : "text-light-on-surface hover:bg-light-surface-container-low"
-                                          )}
-                                        >
-                                          <div className="flex min-w-0 items-center gap-gutter-sm">
-                                            <Icon
-                                              className={cn(
-                                                "h-4.5 w-4.5 shrink-0",
-                                                entry.type === "heading" &&
-                                                  isHighlighted
-                                                  ? "text-light-primary"
-                                                  : entry.type === "callout"
-                                                    ? "text-light-secondary"
-                                                    : "text-light-on-surface-variant"
-                                              )}
-                                              aria-hidden="true"
-                                            />
-                                            <div className="flex min-w-0 flex-col">
-                                              <span className="truncate font-label text-label-md text-light-on-surface">
-                                                {entry.name}
-                                              </span>
-                                              <span className="truncate font-label text-label-sm text-light-on-surface-variant">
-                                                {entry.description}
-                                              </span>
+
+                                  {slashEntries.length === 0 ? (
+                                    <li className="px-gutter-sm py-3 font-label text-label-sm text-light-on-surface-variant">
+                                      No blocks match &ldquo;{slashFilter}
+                                      &rdquo;
+                                    </li>
+                                  ) : (
+                                    slashEntries.map((entry, idx) => {
+                                      const Icon = getSlashIcon(entry.type)
+                                      const isHighlighted =
+                                        idx === highlightedSlashIndex
+                                      return (
+                                        <li key={entry.type} role="none">
+                                          {entry.type === "divider" &&
+                                            idx > 0 && (
+                                              <div
+                                                role="separator"
+                                                className="my-gutter-xs border-t border-light-outline-variant"
+                                              />
+                                            )}
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            onMouseEnter={() =>
+                                              setHighlightedSlashIndex(idx)
+                                            }
+                                            onClick={() =>
+                                              handleInsertBlock(entry.type)
+                                            }
+                                            className={cn(
+                                              "flex w-full items-center justify-between rounded-sm px-gutter-sm py-gutter-xs text-left transition-colors duration-100",
+                                              isHighlighted
+                                                ? "bg-light-surface-container-low text-light-on-surface"
+                                                : "text-light-on-surface hover:bg-light-surface-container-low"
+                                            )}
+                                          >
+                                            <div className="flex min-w-0 items-center gap-gutter-sm">
+                                              <Icon
+                                                className={cn(
+                                                  "h-4.5 w-4.5 shrink-0",
+                                                  entry.type === "heading" &&
+                                                    isHighlighted
+                                                    ? "text-light-primary"
+                                                    : entry.type === "callout"
+                                                      ? "text-light-secondary"
+                                                      : "text-light-on-surface-variant"
+                                                )}
+                                                aria-hidden="true"
+                                              />
+                                              <div className="flex min-w-0 flex-col">
+                                                <span className="truncate font-label text-label-md text-light-on-surface">
+                                                  {entry.name}
+                                                </span>
+                                                <span className="truncate font-label text-label-sm text-light-on-surface-variant">
+                                                  {entry.description}
+                                                </span>
+                                              </div>
                                             </div>
-                                          </div>
-                                          <span className="ml-2 shrink-0 font-code text-code-md text-light-on-surface-variant">
-                                            {entry.shortcut}
-                                          </span>
-                                        </button>
-                                      </li>
-                                    )
-                                  })
-                                )}
-                              </ul>
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
+                                            <span className="ml-2 shrink-0 font-code text-code-md text-light-on-surface-variant">
+                                              {entry.shortcut}
+                                            </span>
+                                          </button>
+                                        </li>
+                                      )
+                                    })
+                                  )}
+                                </ul>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+                        </div>
                       </div>
-                    </div>
-                  </article>
+                    </article>
+                  </div>
                 </div>
-              </main>
+              </SidebarInset>
 
-              {/* Block Settings Sidebar */}
-              {sidebarOpen && (
-                <BlockSettingsSidebar
-                  block={selectedBlock}
-                  onClose={() => setSidebarOpen(false)}
-                  onUpdateBlock={handleUpdateBlock}
-                  onConvertType={handleConvertBlockType}
-                  onDuplicateBlock={handleDuplicateBlock}
-                  onDeleteBlock={handleDeleteBlock}
-                  onReplaceImage={(blockId) => {
-                    const imgBlk = activeArticle.blocks.find(
-                      (b) => b.id === blockId
-                    )
-                    setMediaModalState({
-                      open: true,
-                      mode: "replace",
-                      targetBlockId: blockId,
-                      initialSrc: imgBlk?.imageSrc,
-                    })
-                  }}
-                />
-              )}
-            </div>
+              {/* shadcn/ui Block Settings Sidebar (docked right on desktop, Sheet drawer on mobile) */}
+              <BlockSettingsSidebar
+                block={selectedBlock}
+                onUpdateBlock={handleUpdateBlock}
+                onConvertType={handleConvertBlockType}
+                onDuplicateBlock={handleDuplicateBlock}
+                onDeleteBlock={handleDeleteBlock}
+                onReplaceImage={(blockId) => {
+                  const imgBlk = activeArticle.blocks.find(
+                    (b) => b.id === blockId
+                  )
+                  setMediaModalState({
+                    open: true,
+                    mode: "replace",
+                    targetBlockId: blockId,
+                    initialSrc: imgBlk?.imageSrc,
+                  })
+                }}
+              />
+            </SidebarProvider>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Modals */}
-      <AnimatePresence>
-        {blockModalOpen && (
-          <BlockInsertionModal
-            onClose={() => setBlockModalOpen(false)}
-            onInsert={(type) => handleInsertBlock(type)}
-          />
-        )}
-      </AnimatePresence>
+      {/* shadcn/ui Dialog Modals */}
+      <BlockInsertionModal
+        open={blockModalOpen}
+        onClose={() => setBlockModalOpen(false)}
+        onInsert={(type) => handleInsertBlock(type)}
+      />
 
-      <AnimatePresence>
-        {mediaModalState.open && (
-          <MediaLibraryModal
-            assets={mediaAssets}
-            mode={mediaModalState.mode}
-            initialSelectedSrc={mediaModalState.initialSrc}
-            onClose={() => setMediaModalState({ open: false, mode: "insert" })}
-            onAddAsset={handleAddMediaAsset}
-            onUpdateAssetMeta={handleUpdateAssetMeta}
-            onSelectAsset={handleSelectMediaAsset}
-          />
-        )}
-      </AnimatePresence>
+      <MediaLibraryModal
+        open={mediaModalState.open}
+        assets={mediaAssets}
+        mode={mediaModalState.mode}
+        initialSelectedSrc={mediaModalState.initialSrc}
+        onClose={() => setMediaModalState({ open: false, mode: "insert" })}
+        onAddAsset={handleAddMediaAsset}
+        onUpdateAssetMeta={handleUpdateAssetMeta}
+        onSelectAsset={handleSelectMediaAsset}
+      />
 
-      <AnimatePresence>
-        {articlesModalOpen && (
-          <ArticlesModal
-            articles={articles}
-            activeArticleId={activeArticleId}
-            now={now}
-            onClose={() => setArticlesModalOpen(false)}
-            onSelectArticle={(id) => {
-              setActiveArticleId(id)
-              const next = articles.find((a) => a.id === id)
-              const firstQuote = next?.blocks.find((b) => b.type === "quote")
-              const firstPara = next?.blocks.find((b) => b.type === "paragraph")
-              setSelectedBlockId(
-                firstQuote?.id ?? firstPara?.id ?? next?.blocks[0]?.id ?? ""
-              )
-              setSelectionToolbar(null)
-              setArticlesModalOpen(false)
-              setViewMode("editor")
-            }}
-            onCreateArticle={handleCreateArticle}
-            onDuplicateArticle={handleDuplicateArticle}
-            onDeleteArticle={handleDeleteArticle}
-          />
-        )}
-      </AnimatePresence>
-
-      {/* Quiet Editorial Toast Feedback */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            key={toast.id}
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
-            transition={{ duration: 0.16, ease: [0.2, 0, 0, 1] }}
-            role="status"
-            aria-live="polite"
-            className="fixed bottom-6 left-1/2 z-50 inline-flex -translate-x-1/2 items-center gap-3 rounded-full border border-light-outline bg-light-inverse-surface px-4 py-2 text-light-inverse-on-surface shadow-lg"
-          >
-            <span className="font-label text-label-md whitespace-nowrap">
-              {toast.text}
-            </span>
-            {toast.actionLabel && toast.onAction && (
-              <button
-                type="button"
-                onClick={toast.onAction}
-                className="font-label text-label-md whitespace-nowrap text-light-inverse-primary underline underline-offset-4 hover:text-light-on-primary"
-              >
-                {toast.actionLabel}
-              </button>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <ArticlesModal
+        open={articlesModalOpen}
+        articles={articles}
+        activeArticleId={activeArticleId}
+        now={now}
+        onClose={() => setArticlesModalOpen(false)}
+        onSelectArticle={(id) => {
+          setActiveArticleId(id)
+          const next = articles.find((a) => a.id === id)
+          const firstQuote = next?.blocks.find((b) => b.type === "quote")
+          const firstPara = next?.blocks.find((b) => b.type === "paragraph")
+          setSelectedBlockId(
+            firstQuote?.id ?? firstPara?.id ?? next?.blocks[0]?.id ?? ""
+          )
+          setSelectionToolbar(null)
+          setArticlesModalOpen(false)
+          setViewMode("editor")
+        }}
+        onCreateArticle={handleCreateArticle}
+        onDuplicateArticle={handleDuplicateArticle}
+        onDeleteArticle={handleDeleteArticle}
+      />
       {/* Selection-Driven Floating Inline Text Formatting Toolbar (zero layout shift) */}
       <AnimatePresence>
         {viewMode === "editor" && selectionToolbar && (

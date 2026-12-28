@@ -3,30 +3,50 @@
 import { BLOCK_TYPE_LABELS } from "@/lib/editor-utils"
 import {
   BlockAlignment,
-  BlockSettingsSidebarProps,
+  BlockSidebarProps,
   BlockSpacing,
   BlockSurface,
   BlockType,
   ColumnMeasure,
 } from "@/lib/types"
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 import {
+  Heading2,
+  Info,
+  Image as ImageIcon,
+  List,
+  Quote,
+  Type,
+  Code2,
+  Minus,
+  Text,
+  X,
+  AlignLeft,
   AlignCenter,
   AlignJustify,
-  AlignLeft,
-  Code2,
   Copy,
-  Heading2,
-  Image as ImageIcon,
-  Info,
-  List,
-  Minus,
-  Quote,
-  Text,
   Trash2,
-  Type,
-  X,
 } from "lucide-react"
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarRail,
+  SidebarSeparator,
+  useSidebar,
+} from "@/components/ui/sidebar"
+import { Button } from "@/components/ui/button"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { Label } from "@/components/ui/label"
+import { Checkbox } from "@/components/ui/checkbox"
 
 function BlockTypeIcon({
   type,
@@ -68,7 +88,18 @@ export function BlockSettingsSidebar({
   onDuplicateBlock,
   onDeleteBlock,
   onReplaceImage,
-}: BlockSettingsSidebarProps) {
+}: BlockSidebarProps) {
+  const { isMobile, setOpen, setOpenMobile } = useSidebar()
+
+  const handleClose = () => {
+    if (isMobile) {
+      setOpenMobile(false)
+    } else {
+      setOpen(false)
+    }
+    onClose?.()
+  }
+
   const activeType: BlockType = block?.type ?? "quote"
   const canConvert =
     block &&
@@ -93,300 +124,343 @@ export function BlockSettingsSidebar({
   }
 
   return (
-    <aside
-      aria-label="Block settings"
-      className="border-light-outline-variant bg-light-surface-container-low p-gutter-lg gap-gutter-lg flex w-full shrink-0 flex-col border-t lg:w-80 lg:border-t-0 lg:border-l"
+    <Sidebar
+      side="right"
+      variant="sidebar"
+      collapsible="offcanvas"
+      className="border-sidebar-border"
     >
       {/* Sidebar Header */}
-      <div className="pb-gutter-md border-light-outline-variant flex items-center justify-between border-b">
-        <div className="gap-gutter-sm flex min-w-0 items-center">
-          <span className="bg-light-surface-container-lowest border-light-outline-variant text-light-primary inline-flex h-8 w-8 shrink-0 items-center justify-center rounded border">
+      <SidebarHeader className="flex-row items-center justify-between gap-gutter-sm border-b border-sidebar-border p-gutter-lg pb-gutter-md">
+        <div className="flex min-w-0 items-center gap-gutter-sm">
+          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded border border-border bg-card text-primary">
             <BlockTypeIcon type={activeType} className="h-4.5 w-4.5" />
           </span>
           <div className="flex min-w-0 flex-col">
-            <span className="font-label text-label-sm text-light-on-surface-variant">
+            <span className="font-label text-label-sm text-muted-foreground">
               Block Settings
             </span>
-            <span className="font-title text-title-md text-light-on-surface truncate">
+            <span className="truncate font-title text-title-md text-foreground">
               {BLOCK_TYPE_LABELS[activeType]}
             </span>
           </div>
         </div>
-        <button
+        <Button
           type="button"
-          onClick={onClose}
+          variant="ghost"
+          size="icon-sm"
+          onClick={handleClose}
           aria-label="Close block settings"
-          className="text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface focus-visible:ring-light-primary inline-flex h-7 w-7 items-center justify-center rounded transition-colors duration-100 ease-out focus-visible:ring-2 focus-visible:outline-none"
+          className="shrink-0 text-muted-foreground hover:bg-secondary hover:text-foreground"
         >
           <X className="h-4.5 w-4.5" aria-hidden="true" />
-        </button>
-      </div>
+        </Button>
+      </SidebarHeader>
 
-      {/* Turn Into Block Type */}
-      <section className="gap-gutter-sm flex flex-col">
-        <span className="font-label text-label-md text-light-on-surface">
-          Block type
-        </span>
-        <div
-          className="gap-gutter-xs grid grid-cols-2"
-          role="group"
-          aria-label="Convert block type"
-        >
-          {(
-            [
-              { type: "paragraph", label: "Paragraph", Icon: Text },
-              { type: "heading", label: "Heading", Icon: Heading2 },
-              { type: "quote", label: "Pull Quote", Icon: Quote },
-              { type: "callout", label: "Callout", Icon: Info },
-            ] as const
-          ).map(({ type, label, Icon }) => {
-            const isActive = activeType === type
-            return (
-              <button
-                key={type}
+      <SidebarContent
+        aria-label="Block settings"
+        className="gap-gutter-lg p-gutter-lg"
+      >
+        {/* Turn Into Block Type */}
+        <SidebarGroup className="gap-gutter-sm p-0">
+          <SidebarGroupLabel className="h-auto p-0 font-label text-label-md text-foreground">
+            Block type
+          </SidebarGroupLabel>
+          <SidebarGroupContent>
+            <div
+              className="grid grid-cols-2 gap-gutter-xs"
+              role="group"
+              aria-label="Convert block type"
+            >
+              {(
+                [
+                  { type: "paragraph", label: "Paragraph", Icon: Text },
+                  { type: "heading", label: "Heading", Icon: Heading2 },
+                  { type: "quote", label: "Pull Quote", Icon: Quote },
+                  { type: "callout", label: "Callout", Icon: Info },
+                ] as const
+              ).map(({ type, label, Icon }) => {
+                const isActive = activeType === type
+                return (
+                  <Button
+                    key={type}
+                    type="button"
+                    variant="outline"
+                    disabled={!canConvert}
+                    aria-pressed={isActive}
+                    onClick={() =>
+                      block && canConvert && onConvertType(block.id, type)
+                    }
+                    className={cn(
+                      "h-8 justify-start rounded-sm px-gutter-sm font-label text-label-sm",
+                      isActive
+                        ? "border-primary bg-accent text-foreground hover:bg-accent"
+                        : "border-border bg-card text-foreground hover:bg-secondary"
+                    )}
+                  >
+                    <Icon
+                      className={cn(
+                        "h-4 w-4 shrink-0",
+                        isActive
+                          ? "text-primary"
+                          : type === "callout"
+                            ? "text-light-secondary"
+                            : "text-muted-foreground"
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span>{label}</span>
+                  </Button>
+                )
+              })}
+            </div>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        {/* Replace Image Shortcut when an Image Block is selected */}
+        {block?.type === "image" && onReplaceImage && (
+          <SidebarGroup className="gap-gutter-sm p-0">
+            <SidebarGroupLabel className="h-auto p-0 font-label text-label-md text-foreground">
+              Photograph
+            </SidebarGroupLabel>
+            <SidebarGroupContent>
+              <Button
                 type="button"
-                disabled={!canConvert}
-                aria-pressed={isActive}
-                onClick={() =>
-                  block && canConvert && onConvertType(block.id, type)
-                }
-                className={cn(
-                  "gap-gutter-xs px-gutter-sm py-gutter-xs flex items-center rounded-sm border whitespace-nowrap transition-colors duration-100 ease-out",
-                  !canConvert && "cursor-not-allowed opacity-50",
-                  isActive
-                    ? "bg-light-surface-variant border-light-primary text-light-on-surface"
-                    : "bg-light-surface-container-lowest border-light-outline-variant text-light-on-surface hover:bg-light-surface-container"
-                )}
+                variant="outline"
+                onClick={() => onReplaceImage(block.id)}
+                className="h-9 w-full rounded-sm border-border bg-card font-label text-label-md hover:bg-secondary"
               >
-                <Icon
-                  className={cn(
-                    "h-4 w-4 shrink-0",
-                    isActive
-                      ? "text-light-primary"
-                      : type === "callout"
-                        ? "text-light-secondary"
-                        : "text-light-on-surface-variant"
-                  )}
+                <ImageIcon
+                  className="h-4 w-4 text-primary"
                   aria-hidden="true"
+                  data-icon="inline-start"
                 />
-                <span className="font-label text-label-sm">{label}</span>
-              </button>
-            )
-          })}
-        </div>
-      </section>
+                <span>Replace from Media Library</span>
+              </Button>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
 
-      {/* Optional Replace Image Shortcut when an Image Block is selected */}
-      {block?.type === "image" && onReplaceImage && (
-        <section className="gap-gutter-sm flex flex-col">
-          <span className="font-label text-label-md text-light-on-surface">
-            Photograph
-          </span>
-          <button
-            type="button"
-            onClick={() => onReplaceImage(block.id)}
-            className="gap-gutter-sm px-gutter-md py-gutter-xs bg-light-surface-container-lowest border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container inline-flex w-full items-center justify-center rounded-sm border transition-colors duration-100 ease-out"
-          >
-            <ImageIcon
-              className="text-light-primary h-4 w-4"
-              aria-hidden="true"
-            />
-            <span>Replace from Media Library</span>
-          </button>
-        </section>
-      )}
+        {/* Alignment & Measure */}
+        <SidebarGroup className="gap-gutter-sm p-0">
+          <SidebarGroupLabel className="h-auto p-0 font-label text-label-md text-foreground">
+            Alignment &amp; measure
+          </SidebarGroupLabel>
+          <SidebarGroupContent className="flex flex-col gap-gutter-sm">
+            <div
+              className="grid grid-cols-3 gap-gutter-xs rounded border border-border bg-secondary p-gutter-xs"
+              role="group"
+              aria-label="Text alignment"
+            >
+              {(
+                [
+                  { value: "left", label: "Left", Icon: AlignLeft },
+                  { value: "center", label: "Center", Icon: AlignCenter },
+                  { value: "justify", label: "Justify", Icon: AlignJustify },
+                ] as const
+              ).map(({ value, label, Icon }) => {
+                const isSelected = currentAlignment === value
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() =>
+                      block && onUpdateBlock(block.id, { alignment: value })
+                    }
+                    className={cn(
+                      "flex items-center justify-center gap-gutter-xs rounded-sm px-1 py-gutter-xs whitespace-nowrap transition-colors duration-100 ease-out",
+                      isSelected
+                        ? "bg-card text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="font-label text-label-sm">{label}</span>
+                  </button>
+                )
+              })}
+            </div>
 
-      {/* Alignment & Measure */}
-      <section className="gap-gutter-sm flex flex-col">
-        <span className="font-label text-label-md text-light-on-surface">
-          Alignment &amp; measure
-        </span>
-        <div
-          className="gap-gutter-xs p-gutter-xs bg-light-surface-container border-light-outline-variant grid grid-cols-3 rounded border"
-          role="group"
-          aria-label="Text alignment"
-        >
-          {(
-            [
-              { value: "left", label: "Left", Icon: AlignLeft },
-              { value: "center", label: "Center", Icon: AlignCenter },
-              { value: "justify", label: "Justify", Icon: AlignJustify },
-            ] as const
-          ).map(({ value, label, Icon }) => {
-            const isSelected = currentAlignment === value
-            return (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={isSelected}
-                onClick={() =>
-                  block && onUpdateBlock(block.id, { alignment: value })
-                }
-                className={cn(
-                  "gap-gutter-xs py-gutter-xs flex items-center justify-center rounded-sm whitespace-nowrap transition-colors duration-100 ease-out",
-                  isSelected
-                    ? "bg-light-surface-container-lowest text-light-on-surface shadow-sm"
-                    : "text-light-on-surface-variant hover:text-light-on-surface"
-                )}
-              >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="font-label text-label-sm">{label}</span>
-              </button>
-            )
-          })}
-        </div>
-
-        <div className="pt-gutter-xs flex items-center justify-between">
-          <span className="font-body text-body-md text-light-on-surface-variant">
-            Column measure
-          </span>
-          <button
-            type="button"
-            onClick={cycleMeasure}
-            title="Click to cycle column measure (58ch / 65ch / 72ch)"
-            className="font-code text-code-md text-light-on-surface bg-light-surface-container-lowest px-gutter-sm border-light-outline-variant hover:border-light-primary rounded-sm border py-0.5 tabular-nums transition-colors duration-100"
-          >
-            {currentMeasure}
-          </button>
-        </div>
-      </section>
-
-      {/* Spacing & Surface Controls */}
-      <section className="gap-gutter-sm pt-gutter-sm border-light-outline-variant flex flex-col border-t">
-        <span className="font-label text-label-md text-light-on-surface">
-          Spacing &amp; surface
-        </span>
-
-        <div className="flex items-center justify-between">
-          <span className="font-body text-body-md text-light-on-surface-variant">
-            Vertical rhythm
-          </span>
-          <div className="gap-gutter-xs inline-flex items-center">
-            {(["8px", "16px", "24px"] as const).map((sp) => {
-              const isSelected = currentSpacing === sp
-              return (
-                <button
-                  key={sp}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() =>
-                    block && onUpdateBlock(block.id, { spacing: sp })
+            <div className="flex items-center justify-between pt-gutter-xs">
+              <span className="font-body text-body-md text-muted-foreground">
+                Column measure
+              </span>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={cycleMeasure}
+                      className="h-7 rounded-sm border-border bg-card px-gutter-sm font-code text-code-md tabular-nums"
+                    />
                   }
-                  className={cn(
-                    "px-gutter-sm rounded-sm py-0.5 tabular-nums transition-colors duration-100 ease-out",
-                    isSelected
-                      ? "bg-light-primary text-light-on-primary"
-                      : "bg-light-surface-container-lowest border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface border"
-                  )}
                 >
-                  <span className="font-label text-label-sm">{sp}</span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
+                  {currentMeasure}
+                </TooltipTrigger>
+                <TooltipContent>
+                  Cycle measure (58ch / 65ch / 72ch)
+                </TooltipContent>
+              </Tooltip>
+            </div>
+          </SidebarGroupContent>
+        </SidebarGroup>
 
-        <label className="py-gutter-xs flex cursor-pointer items-center justify-between">
-          <span className="font-body text-body-md text-light-on-surface-variant">
-            Left accent rule
-          </span>
-          <input
-            type="checkbox"
-            checked={currentAccentRule}
-            onChange={(e) =>
-              block && onUpdateBlock(block.id, { accentRule: e.target.checked })
-            }
-            className="border-light-outline-variant accent-light-primary focus:ring-light-primary h-4 w-4 rounded-sm"
-          />
-        </label>
+        <SidebarSeparator className="mx-0" />
 
-        <div className="flex items-center justify-between">
-          <span className="font-body text-body-md text-light-on-surface-variant">
-            Surface tint
-          </span>
-          <div
-            className="gap-gutter-sm inline-flex items-center"
-            role="group"
-            aria-label="Surface tint"
-          >
-            {(
-              [
-                { id: "paper", label: "Paper surface", bg: "bg-light-surface" },
-                {
-                  id: "stone",
-                  label: "Warm stone surface",
-                  bg: "bg-light-surface-container",
-                },
-                {
-                  id: "blush",
-                  label: "Blush accent surface",
-                  bg: "bg-light-surface-variant",
-                },
-              ] as const
-            ).map((swatch) => {
-              const isSelected = currentSurface === swatch.id
-              return (
-                <button
-                  key={swatch.id}
-                  type="button"
-                  aria-label={swatch.label}
-                  aria-pressed={isSelected}
-                  onClick={() =>
-                    block && onUpdateBlock(block.id, { surface: swatch.id })
-                  }
-                  className={cn(
-                    "h-6 w-6 rounded-full transition-transform duration-100",
-                    swatch.bg,
-                    isSelected
-                      ? "border-light-primary scale-105 border-2"
-                      : "border-light-outline-variant hover:border-light-outline border"
-                  )}
-                />
-              )
-            })}
-          </div>
-        </div>
-      </section>
+        {/* Spacing & Surface Controls */}
+        <SidebarGroup className="gap-gutter-sm p-0">
+          <SidebarGroupLabel className="h-auto p-0 font-label text-label-md text-foreground">
+            Spacing &amp; surface
+          </SidebarGroupLabel>
+          <SidebarGroupContent className="flex flex-col gap-gutter-sm">
+            <div className="flex items-center justify-between">
+              <span className="font-body text-body-md text-muted-foreground">
+                Vertical rhythm
+              </span>
+              <div className="inline-flex items-center gap-gutter-xs">
+                {(["8px", "16px", "24px"] as const).map((sp) => {
+                  const isSelected = currentSpacing === sp
+                  return (
+                    <Button
+                      key={sp}
+                      type="button"
+                      size="xs"
+                      variant={isSelected ? "default" : "outline"}
+                      aria-pressed={isSelected}
+                      onClick={() =>
+                        block && onUpdateBlock(block.id, { spacing: sp })
+                      }
+                      className={cn(
+                        "h-6 rounded-sm px-gutter-sm font-label text-label-sm tabular-nums",
+                        isSelected
+                          ? "bg-primary text-primary-foreground"
+                          : "border-border bg-card text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {sp}
+                    </Button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between py-gutter-xs">
+              <Label
+                htmlFor="left-accent-rule"
+                className="cursor-pointer font-body text-body-md font-normal text-muted-foreground"
+              >
+                Left accent rule
+              </Label>
+              <Checkbox
+                id="left-accent-rule"
+                checked={currentAccentRule}
+                onCheckedChange={(checked) =>
+                  block &&
+                  onUpdateBlock(block.id, { accentRule: Boolean(checked) })
+                }
+              />
+            </div>
+
+            <div className="flex items-center justify-between">
+              <span className="font-body text-body-md text-muted-foreground">
+                Surface tint
+              </span>
+              <div
+                className="inline-flex items-center gap-gutter-sm"
+                role="group"
+                aria-label="Surface tint"
+              >
+                {(
+                  [
+                    {
+                      id: "paper",
+                      label: "Paper surface",
+                      bg: "bg-background",
+                    },
+                    {
+                      id: "stone",
+                      label: "Warm stone surface",
+                      bg: "bg-secondary",
+                    },
+                    {
+                      id: "blush",
+                      label: "Blush accent surface",
+                      bg: "bg-accent",
+                    },
+                  ] as const
+                ).map((swatch) => {
+                  const isSelected = currentSurface === swatch.id
+                  return (
+                    <Tooltip key={swatch.id}>
+                      <TooltipTrigger
+                        render={
+                          <button
+                            type="button"
+                            aria-label={swatch.label}
+                            aria-pressed={isSelected}
+                            onClick={() =>
+                              block &&
+                              onUpdateBlock(block.id, { surface: swatch.id })
+                            }
+                            className={cn(
+                              "h-6 w-6 rounded-full transition-transform duration-100",
+                              swatch.bg,
+                              isSelected
+                                ? "scale-105 border-2 border-primary"
+                                : "border border-border hover:border-light-outline"
+                            )}
+                          />
+                        }
+                      />
+                      <TooltipContent>{swatch.label}</TooltipContent>
+                    </Tooltip>
+                  )
+                })}
+              </div>
+            </div>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
 
       {/* Block Actions */}
-      <section className="pt-gutter-md border-light-outline-variant gap-gutter-xs mt-auto flex flex-col border-t">
-        <button
+      <SidebarFooter className="gap-gutter-xs border-t border-sidebar-border p-gutter-lg pt-gutter-md">
+        <Button
           type="button"
+          variant="ghost"
           disabled={!block || block.type === "title"}
           onClick={() => block && onDuplicateBlock(block.id)}
-          className={cn(
-            "px-gutter-sm py-gutter-xs text-light-on-surface hover:bg-light-surface-container flex w-full items-center justify-between rounded-sm transition-colors duration-100 ease-out",
-            (!block || block.type === "title") &&
-              "cursor-not-allowed opacity-50"
-          )}
+          className="h-9 w-full justify-between rounded-sm px-gutter-sm font-body text-body-md font-normal text-foreground hover:bg-secondary"
         >
-          <span className="gap-gutter-sm inline-flex items-center">
+          <span className="inline-flex items-center gap-gutter-sm">
             <Copy
-              className="text-light-on-surface-variant h-4.5 w-4.5"
+              className="h-4.5 w-4.5 text-muted-foreground"
               aria-hidden="true"
             />
-            <span className="font-body text-body-md">Duplicate block</span>
+            <span>Duplicate block</span>
           </span>
-          <span className="font-code text-code-md text-light-on-surface-variant">
+          <span className="font-code text-code-md text-muted-foreground">
             ⌘D
           </span>
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="ghost"
           disabled={!canDelete}
           onClick={() => block && canDelete && onDeleteBlock(block.id)}
-          className={cn(
-            "px-gutter-sm py-gutter-xs text-light-error hover:bg-light-error-container flex w-full items-center justify-between rounded-sm transition-colors duration-100 ease-out",
-            !canDelete && "cursor-not-allowed opacity-50"
-          )}
+          className="h-9 w-full justify-between rounded-sm px-gutter-sm font-body text-body-md font-normal text-destructive hover:bg-destructive/15 hover:text-destructive"
         >
-          <span className="gap-gutter-sm inline-flex items-center">
+          <span className="inline-flex items-center gap-gutter-sm">
             <Trash2 className="h-4.5 w-4.5" aria-hidden="true" />
-            <span className="font-body text-body-md">Delete block</span>
+            <span>Delete block</span>
           </span>
           <span className="font-code text-code-md">⌫</span>
-        </button>
-      </section>
-    </aside>
+        </Button>
+      </SidebarFooter>
+
+      <SidebarRail />
+    </Sidebar>
   )
 }

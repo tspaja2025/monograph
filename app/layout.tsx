@@ -4,6 +4,8 @@ import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
 import { cn } from "@/lib/utils"
 import { Metadata } from "next"
+import { TooltipProvider } from "@/components/ui/tooltip"
+import { Toaster } from "@/components/ui/toast"
 
 const gelasio = Gelasio({
   variable: "--font-gelasio",
@@ -65,9 +67,14 @@ export default function RootLayout({
     >
       <body
         suppressHydrationWarning
-        className="bg-light-surface text-light-on-surface font-body selection:bg-light-surface-variant selection:text-light-on-surface antialiased"
+        className="bg-light-surface font-body text-light-on-surface antialiased selection:bg-light-surface-variant selection:text-light-on-surface"
       >
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          <TooltipProvider delay={250}>
+            {children}
+            <Toaster timeout={3600} />
+          </TooltipProvider>
+        </ThemeProvider>
       </body>
     </html>
   )

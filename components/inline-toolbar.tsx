@@ -1,7 +1,6 @@
 "use client"
 
 import { InlineToolbarProps } from "@/lib/types"
-import { cn } from "@/lib/utils"
 import {
   Bold,
   Check,
@@ -15,6 +14,15 @@ import {
   X,
 } from "lucide-react"
 import { useState } from "react"
+import { Button } from "@/components/ui/button"
+import { Separator } from "@/components/ui/separator"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { Input } from "@/components/ui/input"
+import { cn } from "cn"
 
 export function InlineToolbar({
   activeBlockType,
@@ -48,13 +56,36 @@ export function InlineToolbar({
     setLinkUrl("https://")
   }
 
-  const buttonClass = (active: boolean) =>
-    cn(
-      "inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors duration-100 ease-out focus-visible:ring-2 focus-visible:ring-light-inverse-primary focus-visible:outline-none",
-      active
-        ? "bg-light-primary text-light-on-primary"
-        : "text-light-inverse-on-surface hover:bg-light-on-surface"
-    )
+  const formatButtons = [
+    { id: "bold", label: "Bold", Icon: Bold, active: activeFormats.bold },
+    {
+      id: "italic",
+      label: "Italic",
+      Icon: Italic,
+      active: activeFormats.italic,
+    },
+    {
+      id: "underline",
+      label: "Underline",
+      Icon: Underline,
+      active: activeFormats.underline,
+    },
+    {
+      id: "strikethrough",
+      label: "Strikethrough",
+      Icon: Strikethrough,
+      active: activeFormats.strikethrough,
+    },
+  ] as const
+
+  const extraButtons = [
+    {
+      id: "code",
+      label: "Inline code",
+      Icon: Code,
+      active: activeFormats.code,
+    },
+  ] as const
 
   return (
     <div
@@ -70,26 +101,28 @@ export function InlineToolbar({
     >
       {/* Block Type Dropdown */}
       <div className="relative">
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={() => {
             setTypeMenuOpen((prev) => !prev)
             setLinkInputOpen(false)
           }}
           aria-haspopup="menu"
           aria-expanded={typeMenuOpen}
-          className="inline-flex shrink-0 items-center gap-gutter-xs rounded-full px-gutter-sm py-0.5 whitespace-nowrap transition-colors duration-100 ease-out hover:bg-light-on-surface"
+          className="h-7 shrink-0 rounded-full px-gutter-sm whitespace-nowrap text-light-inverse-on-surface hover:bg-light-on-surface hover:text-light-inverse-on-surface"
         >
           <span className="font-label text-label-sm font-bold">
             {typeLabel}
           </span>
           <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
+        </Button>
 
         {typeMenuOpen && (
           <div
             role="menu"
-            className="absolute top-9 left-0 z-40 flex w-36 flex-col gap-0.5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-1 text-light-on-surface shadow-lg"
+            className="absolute top-9 left-0 z-40 flex w-36 flex-col gap-0.5 rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg"
           >
             {(
               [
@@ -110,8 +143,8 @@ export function InlineToolbar({
                 className={cn(
                   "w-full rounded-sm px-2.5 py-1.5 text-left font-label text-label-sm transition-colors",
                   activeBlockType === opt.id
-                    ? "bg-light-surface-variant font-bold text-light-primary"
-                    : "text-light-on-surface hover:bg-light-surface-container-low"
+                    ? "bg-accent font-bold text-primary"
+                    : "text-foreground hover:bg-muted"
                 )}
               >
                 {opt.label}
@@ -121,107 +154,145 @@ export function InlineToolbar({
         )}
       </div>
 
-      <span className="h-4 w-px bg-light-outline" aria-hidden="true" />
+      <Separator orientation="vertical" className="h-4 bg-light-outline" />
 
-      <button
-        type="button"
-        aria-label="Bold"
-        aria-pressed={activeFormats.bold}
-        onClick={() => onFormat("bold")}
-        className={buttonClass(activeFormats.bold)}
-      >
-        <Bold className="h-3.5 w-3.5" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        aria-label="Italic"
-        aria-pressed={activeFormats.italic}
-        onClick={() => onFormat("italic")}
-        className={buttonClass(activeFormats.italic)}
-      >
-        <Italic className="h-3.5 w-3.5" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        aria-label="Underline"
-        aria-pressed={activeFormats.underline}
-        onClick={() => onFormat("underline")}
-        className={buttonClass(activeFormats.underline)}
-      >
-        <Underline className="h-3.5 w-3.5" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        aria-label="Strikethrough"
-        aria-pressed={activeFormats.strikethrough}
-        onClick={() => onFormat("strikethrough")}
-        className={buttonClass(activeFormats.strikethrough)}
-      >
-        <Strikethrough className="h-3.5 w-3.5" aria-hidden="true" />
-      </button>
+      {formatButtons.map(({ id, label, Icon, active }) => (
+        <Tooltip key={id}>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={label}
+                aria-pressed={active}
+                onClick={() => onFormat(id)}
+                className={cn(
+                  "rounded-full transition-colors duration-100",
+                  active
+                    ? "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground"
+                    : "text-light-inverse-on-surface hover:bg-light-on-surface hover:text-light-inverse-on-surface"
+                )}
+              />
+            }
+          >
+            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
+      ))}
 
-      <span className="h-4 w-px bg-light-outline" aria-hidden="true" />
+      <Separator orientation="vertical" className="h-4 bg-light-outline" />
 
-      <button
-        type="button"
-        aria-label="Inline code"
-        aria-pressed={activeFormats.code}
-        onClick={() => onFormat("code")}
-        className={buttonClass(activeFormats.code)}
-      >
-        <Code className="h-3.5 w-3.5" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        aria-label="Insert link"
-        aria-pressed={activeFormats.link || linkInputOpen}
-        onClick={() => {
-          setLinkInputOpen((prev) => !prev)
-          setTypeMenuOpen(false)
-        }}
-        className={buttonClass(activeFormats.link || linkInputOpen)}
-      >
-        <LinkIcon className="h-3.5 w-3.5" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        aria-label="Highlight text"
-        aria-pressed={activeFormats.highlight}
-        onClick={() => onFormat("highlight")}
-        className={buttonClass(activeFormats.highlight)}
-      >
-        <Highlighter className="h-3.5 w-3.5" aria-hidden="true" />
-      </button>
+      {extraButtons.map(({ id, label, Icon, active }) => (
+        <Tooltip key={id}>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={label}
+                aria-pressed={active}
+                onClick={() => onFormat(id)}
+                className={cn(
+                  "rounded-full transition-colors duration-100",
+                  active
+                    ? "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground"
+                    : "text-light-inverse-on-surface hover:bg-light-on-surface hover:text-light-inverse-on-surface"
+                )}
+              />
+            }
+          >
+            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
+      ))}
+
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Insert link"
+              aria-pressed={activeFormats.link || linkInputOpen}
+              onClick={() => {
+                setLinkInputOpen((prev) => !prev)
+                setTypeMenuOpen(false)
+              }}
+              className={cn(
+                "rounded-full transition-colors duration-100",
+                activeFormats.link || linkInputOpen
+                  ? "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground"
+                  : "text-light-inverse-on-surface hover:bg-light-on-surface hover:text-light-inverse-on-surface"
+              )}
+            />
+          }
+        >
+          <LinkIcon className="h-3.5 w-3.5" aria-hidden="true" />
+        </TooltipTrigger>
+        <TooltipContent>Insert link</TooltipContent>
+      </Tooltip>
+
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Highlight text"
+              aria-pressed={activeFormats.highlight}
+              onClick={() => onFormat("highlight")}
+              className={cn(
+                "rounded-full transition-colors duration-100",
+                activeFormats.highlight
+                  ? "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground"
+                  : "text-light-inverse-on-surface hover:bg-light-on-surface hover:text-light-inverse-on-surface"
+              )}
+            />
+          }
+        >
+          <Highlighter className="h-3.5 w-3.5" aria-hidden="true" />
+        </TooltipTrigger>
+        <TooltipContent>Highlight text</TooltipContent>
+      </Tooltip>
 
       {linkInputOpen && (
         <form
           onSubmit={handleLinkSubmit}
-          className="absolute top-10 right-0 z-40 flex items-center gap-1 rounded-md border border-light-outline-variant bg-light-surface-container-lowest p-1.5 shadow-lg"
+          className="absolute top-10 right-0 z-40 flex items-center gap-1 rounded-md border border-border bg-popover p-1.5 shadow-lg"
         >
-          <input
+          <Input
             type="text"
             autoFocus
             value={linkUrl}
             onChange={(e) => setLinkUrl(e.target.value)}
             placeholder="https://example.com"
             aria-label="Link URL"
-            className="w-48 rounded-sm border border-light-outline-variant bg-light-surface px-2 py-1 font-code text-code-md text-light-on-surface focus:border-light-primary focus:outline-none"
+            className="h-7 w-48 rounded-sm border-border bg-background px-2 font-code text-code-md text-foreground md:text-code-md"
           />
-          <button
+          <Button
             type="submit"
+            size="icon-sm"
             aria-label="Apply link"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container"
+            className="rounded-sm bg-primary text-primary-foreground hover:bg-light-primary-container"
           >
             <Check className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-sm"
             aria-label="Cancel link"
             onClick={() => setLinkInputOpen(false)}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-sm text-light-on-surface-variant hover:bg-light-surface-container"
+            className="rounded-sm text-muted-foreground hover:bg-secondary"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+          </Button>
         </form>
       )}
     </div>

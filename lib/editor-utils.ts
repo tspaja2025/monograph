@@ -1,10 +1,10 @@
-import {
+import type {
   Article,
   ArticleBlock,
   BlockCatalogEntry,
   BlockType,
   InsertableBlockType,
-} from "./types"
+} from "@/lib/types"
 
 export const BLOCK_CATALOG: BlockCatalogEntry[] = [
   {

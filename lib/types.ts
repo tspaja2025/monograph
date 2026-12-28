@@ -20,29 +20,6 @@ export type InsertableBlockType =
   | "image"
   | "divider"
 
-export type BlockAlignment = "left" | "center" | "justify"
-export type BlockSpacing = "8px" | "16px" | "24px"
-export type BlockSurface = "paper" | "stone" | "blush"
-export type ColumnMeasure = "58ch" | "65ch" | "72ch"
-
-export interface BlockModalProps {
-  onClose: () => void
-  onInsert: (type: InsertableBlockType) => void
-}
-
-export interface BlockSettingsSidebarProps {
-  block: ArticleBlock | null
-  onClose: () => void
-  onUpdateBlock: (blockId: string, patch: Partial<ArticleBlock>) => void
-  onConvertType: (
-    blockId: string,
-    nextType: "paragraph" | "heading" | "quote" | "callout"
-  ) => void
-  onDuplicateBlock: (blockId: string) => void
-  onDeleteBlock: (blockId: string) => void
-  onReplaceImage?: (blockId: string) => void
-}
-
 export interface EditableBlockContentProps {
   id: string
   tag?: "h1" | "h2" | "p" | "span" | "footer" | "code" | "figcaption"
@@ -55,9 +32,34 @@ export interface EditableBlockContentProps {
   onKeyDown?: (e: React.KeyboardEvent<HTMLElement>) => void
 }
 
+export interface BlockInsertionModalProps {
+  open: boolean
+  onClose: () => void
+  onInsert: (type: InsertableBlockType) => void
+}
+
+export interface BlockSidebarProps {
+  block: ArticleBlock | null
+  onClose?: () => void
+  onUpdateBlock: (blockId: string, patch: Partial<ArticleBlock>) => void
+  onConvertType: (
+    blockId: string,
+    nextType: "paragraph" | "heading" | "quote" | "callout"
+  ) => void
+  onDuplicateBlock: (blockId: string) => void
+  onDeleteBlock: (blockId: string) => void
+  onReplaceImage?: (blockId: string) => void
+}
+
 export type CategoryFilter = "all" | "text" | "callout" | "media"
 
+export type BlockAlignment = "left" | "center" | "justify"
+export type BlockSpacing = "8px" | "16px" | "24px"
+export type BlockSurface = "paper" | "stone" | "blush"
+export type ColumnMeasure = "58ch" | "65ch" | "72ch"
+
 export interface ArticlesModalProps {
+  open: boolean
   articles: Article[]
   activeArticleId: string
   now: number
@@ -163,6 +165,7 @@ export interface InlineToolbarProps {
 }
 
 export interface MediaLibraryModalProps {
+  open: boolean
   assets: MediaAsset[]
   mode?: "insert" | "replace"
   initialSelectedSrc?: string
@@ -177,19 +180,6 @@ export interface MediaLibraryModalProps {
 
 export type MediaFilter = "all" | "desk" | "press" | "upload"
 
-export interface StoredState {
-  articles: Article[]
-  activeArticleId: string
-  mediaAssets: MediaAsset[]
-}
-
-export interface ToastMessage {
-  id: string
-  text: string
-  actionLabel?: string
-  onAction?: () => void
-}
-
 export interface PreviewPublishProps {
   article: Article
   onBackToEditor: () => void
@@ -199,3 +189,9 @@ export interface PreviewPublishProps {
 }
 
 export type PreviewSize = "desktop" | "tablet" | "mobile"
+
+export interface StoredState {
+  articles: Article[]
+  activeArticleId: string
+  mediaAssets: MediaAsset[]
+}
